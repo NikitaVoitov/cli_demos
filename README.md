@@ -1,7 +1,7 @@
 # Headless Splunk demos
 
 Interactive demo pages built from **real AI-client sessions against Splunk Cloud**. A coding agent records a session
-(Cursor CLI or GitHub Copilot CLI), the pipeline cleans and retimes it, adds a transcript and a voice-over, and a small web app (the
+(Cursor CLI, GitHub Copilot CLI, or Claude Code), the pipeline cleans and retimes it, adds a transcript and a voice-over, and a small web app (the
 hub) plays it with approval gates, chapters, and a "how it works" panel. You author demos by working with an agent
 (Claude Code, Cursor, Codex, or GitHub Copilot) that follows the repo's `demo-author` skill.
 
@@ -122,6 +122,7 @@ brew install elevenlabs/tap/elevenlabs        # then: elevenlabs auth login
 npm install -g @playwright/cli                # browser checks inside the recorded session
 curl https://cursor.com/install -fsS | bash   # Cursor CLI (the default recorded client); then: agent login
 brew install --cask copilot-cli               # GitHub Copilot CLI, for demos with client.name: copilot-cli (SO-03)
+# Claude Code, for demos with client.name: claude-code: https://docs.claude.com/en/docs/claude-code/setup
 ```
 
 `splunkctl` ([releases](https://github.com/splunk/splunkctl/releases)) must be at `/usr/local/bin/splunkctl`; on macOS run
@@ -216,6 +217,27 @@ answered), so sign in with the business account if the personal one fails with "
 For a dry run without the Copilot service, point the take at your own model: any `COPILOT_PROVIDER_*`, `COPILOT_MODEL`,
 or `COPILOT_OFFLINE` variable in your environment passes through to the capture shell (`copilot help providers-env`).
 Never publish such a take: the model's name shows in Copilot's footer.
+
+### Recording with Claude Code
+
+A scenario with `client: { name: claude-code, label: Claude Code }` is recorded with Claude Code. The capture builds
+`~/.claude/` in the capture home (settings, skills, the Splunk MCP config), trusts the `payments` workspace, writes a
+`CLAUDE.md` that imports `AGENTS.md` (Claude Code reads only `CLAUDE.md`, so the hints still reach it), and installs a
+`claude` launcher in the capture home's `bin/` with the flags every take uses
+([recorder/clients/claude-code/claude.tmpl](recorder/clients/claude-code/claude.tmpl)): only the Splunk MCP server,
+bypass-permissions mode, and the MCP write tools denied.
+
+```sh
+CAPTURE_CLIENT=claude-code .captures/venv/bin/python scripts/ce01_capture.py setup
+```
+
+There is no login step. The capture home shares your login keychain, so sign in once in your real home (`claude`) and
+**don't** sign in inside the capture home, which would replace that login. Check it with a headless run from the capture
+shell (`scripts/ce01_capture.py shell`): `claude -p "call the splunk MCP tool splunk_get_info"`. Pin the model with
+`recording.model` or `MODEL` (the spike used `claude-haiku-5-5`; published demos use `claude-sonnet-5-5`).
+
+The first run of a new capture home shows a one-time "make auto mode your default?" dialog; setup pre-answers it.
+`python3 tests/test_claude_code_adapter.py` checks the log parser without a stack or a recording.
 
 ### Jupyter notebook tooling
 

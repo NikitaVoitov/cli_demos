@@ -2,10 +2,12 @@
 
   python -m pipeline.transcript scenarios/ce-01-dashboard --client cursor-cli --store <store.db>
   python -m pipeline.transcript scenarios/so-03-notebook-spray-hunt --client copilot-cli --store <events.jsonl>
+  python -m pipeline.transcript scenarios/<id> --client claude-code --store <session.jsonl>
 
 Entries come from the session log, so commands, MCP arguments, and tool results are complete
 even where the client's TUI collapsed them. Times come from the published cast: each entry is
-placed where its text first appears on screen after the previous entry.
+placed where its text first appears on screen after the previous entry, or, for a client whose log carries
+timestamps and whose TUI hides tool calls (Claude Code, LOG_CLOCK), by those timestamps through pipeline.post's retime points.
 """
 
 import argparse
@@ -17,9 +19,10 @@ from pathlib import Path
 import yaml
 
 from . import sanitize
-from .clients import Event, copilot_cli, cursor_cli
+from .clients import Event, claude_code, copilot_cli, cursor_cli
+from .clients.log_clock import LogClock
 
-ADAPTERS = {"cursor-cli": cursor_cli, "copilot-cli": copilot_cli}
+ADAPTERS = {"cursor-cli": cursor_cli, "copilot-cli": copilot_cli, "claude-code": claude_code}
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\x1b[()][A-Z0-9]")
 MAX_ROWS = 8
 
@@ -152,6 +155,8 @@ def build_entries(events: list[Event], adapter, scenario: dict, clock: CastClock
     skills_seen: set[str] = set()
     last_browser: dict | None = None
     for event in events:
+        if hasattr(clock, "use"):
+            clock.use(event)
         if event.kind in ("user", "agent"):
             # Keep the markdown; the hub renders it. Timing matches the plain text the TUI drew.
             entries.append({"kind": event.kind, "t": clock.at(_plain(event.text)), "text": event.text.strip()})
@@ -293,7 +298,12 @@ def main() -> None:
         # Named the way n8n names a downloaded workflow.
         name = json.loads(workflow.read_text()).get("name", "workflow")
         scenario = {**scenario, "_workflow_file": re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") + ".json"}
-    entries = build_entries(events, adapter, scenario, (ScreenClock if getattr(adapter, "SCREEN_CLOCK", False) else CastClock)(cast))
+    if getattr(adapter, "LOG_CLOCK", False):
+        # The take folder holds the session log in session/, beside the clock and retime files.
+        clock = LogClock(args.store.resolve().parent.parent)
+    else:
+        clock = (ScreenClock if getattr(adapter, "SCREEN_CLOCK", False) else CastClock)(cast)
+    entries = build_entries(events, adapter, scenario, clock)
 
     transcript = {"placeholder": False, "source": f"{args.client} session log", "chapters": group(entries, scenario)}
     raw = json.dumps(transcript, ensure_ascii=False, indent=2)

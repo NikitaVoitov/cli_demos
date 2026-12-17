@@ -12,7 +12,7 @@ The full design is `docs/demo_pipeline_architecture.md`; §0.10 covers capture a
 ## Before you start
 
 - Run `python3 scripts/doctor.py` (add `--capture` to record). It lists missing tools with the fix for each; the root `README.md` has the full setup.
-- Pick a use case from `docs/headless_use_case_matrix.md` (its Agent Skills table, §4.5, names the skill each use case stars). The **recorded** client is Cursor CLI (default) or GitHub Copilot CLI (`client.name: copilot-cli`, see below); the agent that **authors** can be any.
+- Pick a use case from `docs/headless_use_case_matrix.md` (its Agent Skills table, §4.5, names the skill each use case stars). The **recorded** client is Cursor CLI (default), GitHub Copilot CLI (`client.name: copilot-cli`), or Claude Code (`client.name: claude-code`); both are covered below; the agent that **authors** can be any.
 - The recorded client loads `search-and-dashboard-troubleshooter`, `splunkctl`, and `playwright-cli` by default. For another Splunk Agent Skill add `recording.skills: [splunk-search]` to `scenario.yaml` (names from `splunk/splunk-agent-skills`); setup reinstalls the client's skills from scratch each take.
 - Stack access and tokens come from `.env` (copy `.env.example`) and a stack profile (`recording.stackProfile`); see the README. A scenario with no `captured` artifacts (`source: metadata`) is a planned demo, not a broken one.
 
@@ -86,6 +86,41 @@ Setup sheets: `scenarios/so-08-phishing-containment/fixtures/LAUNCHPAD_SETUP.md`
 - **Settings the capture home pins:** `footer.showAiUsed` and `footer.showQuota` off (the footer would show credit use in every frame), banner off, no auto-update.
 - **Leave the client for full-screen or colored output.** Copilot's shell mode (`!`) prints a TUI's escape codes as text, and `euporie-preview` always writes them. End with `{ leave: true }` (quits the client, keeps recording), then a `run` beat in the plain shell, then `{ exit: true }`. The transcript adds commands run after `leave` as "You ran" entries; give the beat a `result:` line, because their output isn't in the client's log.
 - **Dry runs without the Copilot service:** `COPILOT_PROVIDER_*`/`COPILOT_MODEL`/`COPILOT_OFFLINE` pass through to the capture shell. A small OpenAI-compatible fake that returns one tool call and one reply checks the whole capture (launch, a gate, shell mode, exit) in a minute; a real BYOK model gives a full rehearsal. `scripts/copilot_fake_model.py --command '<shell command>'` is that fake. Don't publish either.
+
+### Recording with Claude Code
+
+`client: { name: claude-code, label: Claude Code }`, and the launch beat is `{ run: claude, waitFor: "bypass permissions on" }`.
+Fixtures, hints, gates, post, and narration are the same as for the other clients. Setup and checks: README, "Recording
+with Claude Code". The adapter is `pipeline/clients/claude_code.py`; `python3 tests/test_claude_code_adapter.py` tests it.
+
+- **The capture home** gets `~/.claude/` (`settings.json` with bypass mode and the Splunk MCP write tools denied, `mcp.json`,
+  skills), `payments/CLAUDE.md` containing `@AGENTS.md` (hints reach it through that import), and a `claude` launcher with
+  `--strict-mcp-config`. It signs in through the shared login keychain: never log in inside the capture home.
+- **The log** is `~/.claude/projects/<workspace>/<id>.jsonl`; the capture copies it to `session/session.jsonl`. Tool results
+  are complete even where the TUI folded them.
+- **Transcript times come from the log's timestamps, not the screen.** Claude Code folds a run of tool calls into "Ran N
+  shell commands", so their text never appears on screen to be found. `pipeline.post` saves `retime.json`, and
+  `pipeline.transcript` maps each log entry through it (`LOG_CLOCK`). Run post before transcript.
+- **The `require: gate` check reads the log,** not the cast: the refusal is folded on screen and the agent's wording varies.
+  Set `gateEvidence` to text the wrapper prints (`requires confirmation`), not to anything the agent might say.
+- **A `!` shell-mode command starts an agent turn.** The agent answers it (`SHELL_STARTS_TURN`), so the shell beat waits that
+  turn out. Expect a short agent comment after a health check, and write narration for it.
+- **Quit with `/exit`.** Two Ctrl+C presses 0.8 s apart did not quit; the adapter's `QUIT` is `/exit` plus Enter.
+- **Driver strings:** ready is `bypass permissions on` in the footer, and ` · esc to interrupt` is added only while a turn
+  runs. `? for shortcuts` never appears in bypass mode.
+- **The Splunk MCP bridge runs `npx`,** so the capture `PATH` needs Homebrew's bin directory; a probe without it reports
+  `CONNECTION_CLOSED`.
+- **Name the client in the architecture diagram:** `flow: { agent: "Claude Code" }` in `content.yaml`; the default diagram says
+  "Cursor CLI" otherwise.
+- **Look at a take in the hub without publishing it:** a spike scenario under `.captures/spikes/<id>/` (scenario.yaml,
+  content.yaml, how-it-works.md, artifacts/) is served alone with
+  `cd apps/hub && DEMO_SCENARIOS=../../.captures/spikes npx vite --port 5199`. Set the gate about 0.5 s before the first typed
+  character after the agent's question: the player pauses a little after the gate time.
+- **Built-in skills and account skills** (`loop`, `code-review`, `anthropic-skills:*`) are listed next to the demo's own. If
+  a take wanders into one, constrain it in the hints. `--disable-slash-commands` would drop the demo's skills too.
+- **On screen:** the header reads "Claude Enterprise" and managed-settings text can appear on a first run; check the first
+  cast before publishing. A Haiku take wanders more than Sonnet (it chased a red health check for a minute), so use Haiku
+  for pipeline checks only and Sonnet 5.5 for published takes.
 
 ### Lessons from SO-05 (detections as code: GitHub, CI, Enterprise Security)
 

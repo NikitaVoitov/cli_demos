@@ -49,13 +49,21 @@ function Label({ x, y, children, warn }: { x: number; y: number; children: strin
 
 // Columns: You 0–116 · agent 180–350 · tools 410–670 · Splunk 750–890. Tool boxes are 260 wide so the
 // splunkctl note fits; widen a column before lengthening any label in it.
-export function FlowDiagram({ browser = true, mcp = 'MCP · sourcetypes, SPL' }: { browser?: boolean; mcp?: string }) {
+export function FlowDiagram({
+  browser = true,
+  mcp = 'MCP · sourcetypes, SPL',
+  agent = 'Cursor CLI',
+}: {
+  browser?: boolean
+  mcp?: string
+  agent?: string
+}) {
   return (
     <svg viewBox={`0 0 900 ${browser ? 300 : 204}`} className="h-auto w-full font-sans" role="img" aria-labelledby="flow-title flow-desc">
       <title id="flow-title">How the pieces fit together</title>
       <desc id="flow-desc">
-        You prompt Cursor CLI, guided by Agent Skills. Cursor CLI uses splunkctl over REST port 8089, where writes stop at
-        CONFIRMATION_REQUIRED and Cursor asks you first{browser ? '; Splunk MCP for sourcetypes and SPL; and Playwright CLI to open the dashboard in Splunk Web' : ', and Splunk MCP to run searches'}.
+        You prompt {agent}, guided by Agent Skills. {agent} uses splunkctl over REST port 8089, where writes stop at
+        CONFIRMATION_REQUIRED and {agent === 'Cursor CLI' ? 'Cursor' : agent} asks you first{browser ? '; Splunk MCP for sourcetypes and SPL; and Playwright CLI to open the dashboard in Splunk Web' : ', and Splunk MCP to run searches'}.
       </desc>
       <defs>
         <marker id="flow-arrow" viewBox="0 0 8 8" refX={7} refY={4} markerWidth={7} markerHeight={7} orient="auto">
@@ -67,7 +75,7 @@ export function FlowDiagram({ browser = true, mcp = 'MCP · sourcetypes, SPL' }:
       </defs>
       <Box x={0} y={112} w={116} h={76} title="You" sub="prompt, approve" stroke="var(--border-strong)" />
       <Box x={180} y={18} w={170} h={58} title="Agent Skills" sub="how to search and build" stroke="var(--border-default)" dashed />
-      <Box x={180} y={112} w={170} h={76} title="Cursor CLI" sub="the agent" stroke="var(--text-primary)" />
+      <Box x={180} y={112} w={170} h={76} title={agent} sub="the agent" stroke="var(--text-primary)" />
       <Box
         x={410}
         y={18}

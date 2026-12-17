@@ -1,0 +1,14 @@
+#!/bin/bash
+# Claude Code in the capture home. Every take starts it with the same flags:
+#   --mcp-config ~/.claude/mcp.json --strict-mcp-config  only the Splunk MCP bridge; no user or project MCP servers
+#   --permission-mode bypassPermissions                  no approval prompt stalls a take; the story's approvals are
+#                                                        the gated wrappers' CONFIRMATION_REQUIRED
+#   --disallowedTools <rule>                             one per line of ~/.config/claude-deny (MCP write tools);
+#                                                        deny rules win over bypass
+# The capture HOME holds ~/.claude/settings.json (no tips, no auto-update) and the trusted workspace.
+args=(--mcp-config "$HOME/.claude/mcp.json" --strict-mcp-config --permission-mode bypassPermissions)
+if [ -f "$HOME/.config/claude-deny" ]; then
+  while IFS= read -r rule; do [ -n "$rule" ] && args+=(--disallowedTools "$rule"); done < "$HOME/.config/claude-deny"
+fi
+export DISABLE_AUTOUPDATER=1 DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1 CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1
+exec "__CLAUDE_BIN__" "${args[@]}" "$@"

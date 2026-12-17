@@ -58,7 +58,7 @@ export function HowItWorksPanel({ entry }: { entry: DemoEntry }) {
           ) : entry.content.flow?.kind === 'dac' ? (
             <DacFlowDiagram mcp={entry.content.flow.mcp} agent={entry.content.flow.agent} />
           ) : (
-            <FlowDiagram browser={entry.split} mcp={entry.content.flow?.mcp} />
+            <FlowDiagram browser={entry.split} mcp={entry.content.flow?.mcp} agent={entry.content.flow?.agent} />
           )}
         </div>
       </section>
