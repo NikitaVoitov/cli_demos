@@ -129,4 +129,16 @@ with tempfile.TemporaryDirectory() as tmp:
     finally:
         sanitize.CLAUDE_STATE = original
 assert sanitize.find_replacements("Claude Enterprise") == {}   # the plan name is not an identity
+
+# After a `leave` beat the client has quit: Claude Code's /exit must not be typed into the shell, while Cursor and
+# Copilot keep the Ctrl+C presses they always sent. While the client runs, `exit` quits it as before.
+from pipeline.capture import beat_commands  # noqa: E402
+from pipeline.clients import copilot_cli, cursor_cli  # noqa: E402
+
+typed = lambda cmds: [c.get("type") for c in cmds if "type" in c]
+assert "/exit" in typed(beat_commands({"exit": True}, "", cc, True))
+assert "/exit" not in typed(beat_commands({"exit": True}, "", cc, False)), "/exit typed into the shell after leave"
+for other in (cursor_cli, copilot_cli):
+    assert beat_commands({"exit": True}, "", other, False) == beat_commands({"exit": True}, "", other, True)
+    assert {"key": "ctrl-c"} in beat_commands({"exit": True}, "", other, False)
 print("claude_code adapter: ok")

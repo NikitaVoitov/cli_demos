@@ -75,7 +75,7 @@ def quit_client(adapter) -> list[dict]:
     return getattr(adapter, "QUIT", None) or [{"key": "ctrl-c"}, {"sleep": 0.8}, {"key": "ctrl-c"}]
 
 
-def beat_commands(beat: dict, model: str, adapter=cursor_cli) -> list[dict]:
+def beat_commands(beat: dict, model: str, adapter=cursor_cli, client_running: bool = True) -> list[dict]:
     mark = [{"mark": beat["mark"]}] if "mark" in beat else []
     if "comment" in beat:
         body = [{"type": f"# {beat['comment']}"}, {"sleep": 0.5}, {"key": "enter"}, {"sleep": 1}]
@@ -100,7 +100,10 @@ def beat_commands(beat: dict, model: str, adapter=cursor_cli) -> list[dict]:
     elif beat.get("leave"):
         body = [*quit_client(adapter), {"wait": "payments \\$", "timeout": 20}, {"sleep": 1.5}]
     elif beat.get("exit"):
-        body = [*quit_client(adapter), {"wait": "payments \\$", "timeout": 20},
+        # After a `leave` beat the client has already quit. A client with its own quit command (Claude Code's /exit)
+        # must not get it typed into the shell; the others keep their Ctrl+C presses, as before.
+        quit_keys = quit_client(adapter) if client_running or not getattr(adapter, "QUIT", None) else []
+        body = [*quit_keys, {"wait": "payments \\$", "timeout": 20},
                 {"sleep": 1.5}, {"type": "exit"}, {"key": "enter"}, {"sleep": 1.5}]
     else:
         raise SystemExit(f"beat needs one of comment, run, shell, prompt, wait, leave, exit: {beat}")
@@ -219,9 +222,11 @@ def record(scenario_dir: Path, take: str) -> None:
             raise SystemExit("driver did not start")
         send(run, {"wait": "payments \\$", "timeout": 20})
         send(run, {"sleep": 1.2})
+        running = True
         for beat in recording["beats"]:
-            for cmd in beat_commands(beat, model, adapter):
+            for cmd in beat_commands(beat, model, adapter, running):
                 send(run, cmd)
+            running = running and not beat.get("leave")
             evidence = beat.get("evidence", recording.get("gateEvidence", ""))
             if beat.get("require") == "gate":
                 if hasattr(adapter, "gate_seen"):
@@ -279,10 +284,12 @@ def plan(scenario_dir: Path) -> None:
     print(f"stage: {recording.get('fixtures', {}).get('stage', [])}")
     print(f"hints: {recording.get('hints', [])}")
     print(f"vars: {recording.get('vars', {})}")
+    running = True
     for beat in recording["beats"]:
         print(f"-- {list(beat)[:2]}")
-        for cmd in beat_commands(beat, os.environ.get("MODEL", ""), CLIENTS[client]):
+        for cmd in beat_commands(beat, os.environ.get("MODEL", ""), CLIENTS[client], running):
             print("   ", json.dumps(cmd)[:150])
+        running = running and not beat.get("leave")
 
 
 if __name__ == "__main__":
