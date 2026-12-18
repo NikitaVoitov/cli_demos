@@ -5,8 +5,9 @@
 
 Beat types, shared by every demo:
   comment   a shell comment typed before the client starts
-  run       a shell command, e.g. launching the client (`agent` or `copilot` gets --model when one is set)
-  shell     a command typed in the client's shell mode
+  run       a shell command, e.g. launching the client (`agent`, `copilot`, or `claude` gets --model when one is set)
+  shell     a command typed in the client's shell mode (a client whose agent answers it, Claude Code, is then waited out;
+            `turnTimeout: <seconds>` on the beat sets how long, default 300)
   prompt    text typed to the client, then a wait until it starts working
   wait      wait until the client's turn ends; `require: gate` checks the cast shows the refusal (recording.gateEvidence,
             or the beat's own `evidence`, which a demo with several gates sets per gate)
@@ -25,7 +26,8 @@ Before the beats: fixture setup commands, a fresh Splunk Web login, and the capt
                               executed notebook; pipeline.post publishes them to artifacts/
 After them: the client's session store is copied into the take, which is what the transcript is built from.
 
-The client is `client.name` in scenario.yaml: cursor-cli (Cursor CLI, the default) or copilot-cli (GitHub Copilot CLI).
+The client is `client.name` in scenario.yaml: cursor-cli (Cursor CLI, the default), copilot-cli (GitHub Copilot CLI), or
+claude-code (Claude Code).
 """
 
 import json
@@ -39,13 +41,13 @@ from pathlib import Path
 
 import yaml
 
-from .clients import copilot_cli, cursor_cli
+from .clients import claude_code, copilot_cli, cursor_cli
 
 ROOT = Path(__file__).resolve().parent.parent
 PY = ROOT / ".captures/venv/bin/python"
 HINTS = ROOT / "recorder/hints"
-CLIENTS = {"cursor-cli": cursor_cli, "copilot-cli": copilot_cli}
-LAUNCHERS = ("agent", "copilot")
+CLIENTS = {"cursor-cli": cursor_cli, "copilot-cli": copilot_cli, "claude-code": claude_code}
+LAUNCHERS = ("agent", "copilot", "claude")
 
 
 def send(run: Path, cmd: dict) -> dict:
@@ -68,7 +70,12 @@ def client_of(scenario: dict) -> str:
     return name
 
 
-def beat_commands(beat: dict, model: str, adapter=cursor_cli) -> list[dict]:
+def quit_client(adapter) -> list[dict]:
+    """Keys that quit the client: its own command when it has one, else two Ctrl+C presses."""
+    return getattr(adapter, "QUIT", None) or [{"key": "ctrl-c"}, {"sleep": 0.8}, {"key": "ctrl-c"}]
+
+
+def beat_commands(beat: dict, model: str, adapter=cursor_cli, client_running: bool = True) -> list[dict]:
     mark = [{"mark": beat["mark"]}] if "mark" in beat else []
     if "comment" in beat:
         body = [{"type": f"# {beat['comment']}"}, {"sleep": 0.5}, {"key": "enter"}, {"sleep": 1}]
@@ -82,16 +89,21 @@ def beat_commands(beat: dict, model: str, adapter=cursor_cli) -> list[dict]:
     elif "shell" in beat:
         body = [{"type": "!"}, {"sleep": 0.6}, {"type": beat["shell"]}, {"sleep": 0.5}, {"key": "enter"},
                 {"wait": beat["waitFor"], "timeout": beat.get("timeout", 40)}, {"sleep": 2.5}]
+        if getattr(adapter, "SHELL_STARTS_TURN", False):
+            # The client's agent answers a shell-mode command (Claude Code): let that turn end before moving on.
+            body[-1:-1] = [{"sleep": 1}, {"absent": adapter.TURN_STARTED, "stable": 4, "timeout": beat.get("turnTimeout", 300)}]
     elif "prompt" in beat:
         body = [{"type": beat["prompt"].strip(), "cadence": [0.02, 0.045]}, {"sleep": 0.8}, {"key": "enter"},
                 {"wait": adapter.TURN_STARTED, "timeout": 30}]
     elif "wait" in beat:
         body = [{"absent": adapter.TURN_STARTED, "stable": 4, "timeout": beat.get("timeout", 900)}, {"sleep": 3}]
     elif beat.get("leave"):
-        body = [{"key": "ctrl-c"}, {"sleep": 0.8}, {"key": "ctrl-c"}, {"wait": "payments \\$", "timeout": 20},
-                {"sleep": 1.5}]
+        body = [*quit_client(adapter), {"wait": "payments \\$", "timeout": 20}, {"sleep": 1.5}]
     elif beat.get("exit"):
-        body = [{"key": "ctrl-c"}, {"sleep": 0.8}, {"key": "ctrl-c"}, {"wait": "payments \\$", "timeout": 20},
+        # After a `leave` beat the client has already quit. A client with its own quit command (Claude Code's /exit)
+        # must not get it typed into the shell; the others keep their Ctrl+C presses, as before.
+        quit_keys = quit_client(adapter) if client_running or not getattr(adapter, "QUIT", None) else []
+        body = [*quit_keys, {"wait": "payments \\$", "timeout": 20},
                 {"sleep": 1.5}, {"type": "exit"}, {"key": "enter"}, {"sleep": 1.5}]
     else:
         raise SystemExit(f"beat needs one of comment, run, shell, prompt, wait, leave, exit: {beat}")
@@ -141,21 +153,27 @@ def prepare(recording: dict, home: Path, client: str = "cursor-cli") -> dict[str
         gated = ",".join(recording["notebook"]["gated"])
         subprocess.run([sys.executable, str(ROOT / "scripts/ce01_capture.py"), "notebook", gated], check=True, cwd=ROOT)
     workspace = home / recording["workspace"]
+    keep = {"AGENTS.md"} | ({"CLAUDE.md"} if client == "claude-code" else set())
     for path in workspace.iterdir():
-        if path.name != "AGENTS.md":
+        if path.name not in keep:
             shutil.rmtree(path) if path.is_dir() else path.unlink()
     for transcripts in (home / ".cursor/projects").glob("*/agent-transcripts"):
         shutil.rmtree(transcripts, ignore_errors=True)
     # Earlier takes' sessions would otherwise match the same prompt.
     shutil.rmtree(home / ".copilot/session-state", ignore_errors=True)
+    shutil.rmtree(home / ".claude/projects", ignore_errors=True)
     shutil.rmtree(home / ".cache/playwright-cli", ignore_errors=True)
     if client == "cursor-cli":
         config = json.loads((home / ".cursor/cli-config.json").read_text())
         if config.get("approvalMode") != "unrestricted":
             # The CLI writes its own approval settings back when it exits; an approval prompt would stall the take.
             raise SystemExit("capture home is not in unrestricted approval mode; rerun setup with no client running")
-    elif not (home / "bin/copilot").exists():
+    elif client == "copilot-cli" and not (home / "bin/copilot").exists():
         raise SystemExit("capture home has no copilot launcher; setup did not run for copilot-cli")
+    elif client == "claude-code":
+        settings = json.loads((home / ".claude/settings.json").read_text()) if (home / ".claude/settings.json").exists() else {}
+        if not (home / "bin/claude").exists() or settings.get("permissions", {}).get("defaultMode") != "bypassPermissions":
+            raise SystemExit("capture home has no claude launcher in bypass mode; setup did not run for claude-code")
     hints = [HINTS / f"{name}.md" for name in recording.get("hints", [])]
     missing = [str(h) for h in hints if not h.exists()]
     if missing:
@@ -204,19 +222,29 @@ def record(scenario_dir: Path, take: str) -> None:
             raise SystemExit("driver did not start")
         send(run, {"wait": "payments \\$", "timeout": 20})
         send(run, {"sleep": 1.2})
+        running = True
         for beat in recording["beats"]:
-            for cmd in beat_commands(beat, model, adapter):
+            for cmd in beat_commands(beat, model, adapter, running):
                 send(run, cmd)
+            running = running and not beat.get("leave")
             evidence = beat.get("evidence", recording.get("gateEvidence", ""))
-            if beat.get("require") == "gate" and evidence not in (run / "session.cast").read_text():
-                raise SystemExit(f"the client finished its turn without {evidence!r} on screen; review screen.txt")
+            if beat.get("require") == "gate":
+                if hasattr(adapter, "gate_seen"):
+                    # The client folds tool output on screen (Claude Code), so the refusal is looked for in its log.
+                    found = adapter.gate_seen(adapter.find_store(home, prompt.strip()), evidence)
+                    where = "its session log"
+                else:
+                    found, where = evidence in (run / "session.cast").read_text(), "screen"
+                if not found:
+                    raise SystemExit(f"the client finished its turn without {evidence!r} in {where}; review screen.txt")
         print(f"take recorded: {run / 'session.cast'}")
     finally:
         # Keep the client's session store even when a beat failed, so the take can still be inspected.
         try:
             store = adapter.find_store(home, prompt.strip())
             (run / "session").mkdir(exist_ok=True)
-            shutil.copy(store, run / "session" / ("events.jsonl" if client == "copilot-cli" else "store.db"))
+            names = {"copilot-cli": "events.jsonl", "claude-code": "session.jsonl"}
+            shutil.copy(store, run / "session" / names.get(client, "store.db"))
         except Exception as error:  # noqa: BLE001 - best effort
             print(f"no session store copied: {error}")
         # The gated jpterm's record of each notebook change (recorder/clients/cursor-cli/jpterm.tmpl), for post.
@@ -256,10 +284,12 @@ def plan(scenario_dir: Path) -> None:
     print(f"stage: {recording.get('fixtures', {}).get('stage', [])}")
     print(f"hints: {recording.get('hints', [])}")
     print(f"vars: {recording.get('vars', {})}")
+    running = True
     for beat in recording["beats"]:
         print(f"-- {list(beat)[:2]}")
-        for cmd in beat_commands(beat, os.environ.get("MODEL", ""), CLIENTS[client]):
+        for cmd in beat_commands(beat, os.environ.get("MODEL", ""), CLIENTS[client], running):
             print("   ", json.dumps(cmd)[:150])
+        running = running and not beat.get("leave")
 
 
 if __name__ == "__main__":

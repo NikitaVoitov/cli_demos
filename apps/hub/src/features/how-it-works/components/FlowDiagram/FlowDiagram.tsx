@@ -49,13 +49,21 @@ function Label({ x, y, children, warn }: { x: number; y: number; children: strin
 
 // Columns: You 0–116 · agent 180–350 · tools 410–670 · Splunk 750–890. Tool boxes are 260 wide so the
 // splunkctl note fits; widen a column before lengthening any label in it.
-export function FlowDiagram({ browser = true, mcp = 'MCP · sourcetypes, SPL' }: { browser?: boolean; mcp?: string }) {
+export function FlowDiagram({
+  browser = true,
+  mcp = 'MCP · sourcetypes, SPL',
+  agent = 'Cursor CLI',
+}: {
+  browser?: boolean
+  mcp?: string
+  agent?: string
+}) {
   return (
     <svg viewBox={`0 0 900 ${browser ? 300 : 204}`} className="h-auto w-full font-sans" role="img" aria-labelledby="flow-title flow-desc">
       <title id="flow-title">How the pieces fit together</title>
       <desc id="flow-desc">
-        You prompt Cursor CLI, guided by Agent Skills. Cursor CLI uses splunkctl over REST port 8089, where writes stop at
-        CONFIRMATION_REQUIRED and Cursor asks you first{browser ? '; Splunk MCP for sourcetypes and SPL; and Playwright CLI to open the dashboard in Splunk Web' : ', and Splunk MCP to run searches'}.
+        You prompt {agent}, guided by Agent Skills. {agent} uses splunkctl over REST port 8089, where writes stop at
+        CONFIRMATION_REQUIRED and {agent === 'Cursor CLI' ? 'Cursor' : agent} asks you first{browser ? '; Splunk MCP for sourcetypes and SPL; and Playwright CLI to open the dashboard in Splunk Web' : ', and Splunk MCP to run searches'}.
       </desc>
       <defs>
         <marker id="flow-arrow" viewBox="0 0 8 8" refX={7} refY={4} markerWidth={7} markerHeight={7} orient="auto">
@@ -67,7 +75,7 @@ export function FlowDiagram({ browser = true, mcp = 'MCP · sourcetypes, SPL' }:
       </defs>
       <Box x={0} y={112} w={116} h={76} title="You" sub="prompt, approve" stroke="var(--border-strong)" />
       <Box x={180} y={18} w={170} h={58} title="Agent Skills" sub="how to search and build" stroke="var(--border-default)" dashed />
-      <Box x={180} y={112} w={170} h={76} title="Cursor CLI" sub="the agent" stroke="var(--text-primary)" />
+      <Box x={180} y={112} w={170} h={76} title={agent} sub="the agent" stroke="var(--text-primary)" />
       <Box
         x={410}
         y={18}
@@ -149,14 +157,14 @@ export function SaiaFlowDiagram() {
 // Same columns as FlowDiagram, one more row. The loop: Splunk finds the threat, n8n acts after approval and writes
 // its audit records back to Splunk, Slack tells you, and the same agent proves the fix in Splunk.
 /** The closed-loop phishing story: Outlook report, Agent Launchpad triage, approved n8n containment, Slack, verify. */
-export function PhishingFlowDiagram() {
+export function PhishingFlowDiagram({ agent = 'Cursor CLI' }: { agent?: string }) {
   return (
     <svg viewBox="0 0 900 380" className="h-auto w-full font-sans" role="img" aria-labelledby="phish-flow-title phish-flow-desc">
       <title id="phish-flow-title">How the pieces fit together</title>
       <desc id="phish-flow-desc">
-        You prompt Cursor CLI. It reads the reported email from Outlook through the Outlook MCP, and runs the Agent Launchpad
+        You prompt {agent}. It reads the reported email from Outlook through the Outlook MCP, and runs the Agent Launchpad
         triage agent in Splunk Cloud with splunkctl. Containment goes through n8n-contain, which stops at
-        CONFIRMATION_REQUIRED, so Cursor asks you first. After approval, n8n purges the email and blocks the domain, writes
+        CONFIRMATION_REQUIRED, so {agent === 'Cursor CLI' ? 'Cursor' : agent} asks you first. After approval, n8n purges the email and blocks the domain, writes
         the audit records to Splunk over HEC, and tells you in Slack. The same agent then verifies the containment in Splunk.
       </desc>
       <defs>
@@ -168,7 +176,7 @@ export function PhishingFlowDiagram() {
         </marker>
       </defs>
       <Box x={0} y={112} w={116} h={76} title="You" sub="prompt, approve" stroke="var(--border-strong)" />
-      <Box x={180} y={112} w={170} h={76} title="Cursor CLI" sub="the agent" stroke="var(--text-primary)" />
+      <Box x={180} y={112} w={170} h={76} title={agent} sub="the agent" stroke="var(--text-primary)" />
       <Box x={410} y={18} w={260} h={68} title="Outlook MCP" sub="read the reported email" stroke="var(--status-info)" />
       <Box x={410} y={112} w={260} h={76} title="splunkctl" sub="Shell · run the Launchpad agent" stroke="var(--action-primary)" />
       <Box
@@ -215,14 +223,20 @@ export function PhishingFlowDiagram() {
 
 // Same columns as FlowDiagram. Jira writes go through acli, which holds them for approval; both MCP servers only read.
 /** The Jira hand-off story: alerts come from Jira, evidence from Splunk, and the follow-up ticket waits for you. */
-export function JiraFlowDiagram({ mcp = 'searches, saved ML models' }: { mcp?: string }) {
+export function JiraFlowDiagram({
+  mcp = 'searches, saved ML models',
+  agent = 'Cursor CLI',
+}: {
+  mcp?: string
+  agent?: string
+}) {
   return (
     <svg viewBox="0 0 900 300" className="h-auto w-full font-sans" role="img" aria-labelledby="jira-flow-title jira-flow-desc">
       <title id="jira-flow-title">How the pieces fit together</title>
       <desc id="jira-flow-desc">
-        You prompt Cursor CLI. It reads alerts from Jira Cloud through the Atlassian MCP, and searches Splunk Cloud and applies
+        You prompt {agent}. It reads alerts from Jira Cloud through the Atlassian MCP, and searches Splunk Cloud and applies
         AI Toolkit models through Splunk MCP. Its only way to write to Jira is acli, which stops at CONFIRMATION_REQUIRED, so
-        Cursor asks you first.
+        {agent === 'Cursor CLI' ? 'Cursor' : agent} asks you first.
       </desc>
       <defs>
         <marker id="jira-flow-arrow" viewBox="0 0 8 8" refX={7} refY={4} markerWidth={7} markerHeight={7} orient="auto">
@@ -233,7 +247,7 @@ export function JiraFlowDiagram({ mcp = 'searches, saved ML models' }: { mcp?: s
         </marker>
       </defs>
       <Box x={0} y={112} w={116} h={76} title="You" sub="prompt, approve" stroke="var(--border-strong)" />
-      <Box x={180} y={112} w={170} h={76} title="Cursor CLI" sub="the agent" stroke="var(--text-primary)" />
+      <Box x={180} y={112} w={170} h={76} title={agent} sub="the agent" stroke="var(--text-primary)" />
       <Box
         x={410}
         y={18}
@@ -272,14 +286,20 @@ export function JiraFlowDiagram({ mcp = 'searches, saved ML models' }: { mcp?: s
 // Columns: You 0–100 · Cursor CLI 164–280 · tools 330–580 · Splunk Cloud 640–900, with the AI Toolkit inside it and the
 // self-hosted model below. Tool boxes are 250 wide so the splunkctl note fits.
 /** The CDTSM story: the agent runs the AI Toolkit's CDTSM through Splunk MCP, and the model is served from Azure. */
-export function CdtsmFlowDiagram({ mcp = 'search, apply CDTSM' }: { mcp?: string }) {
+export function CdtsmFlowDiagram({
+  mcp = 'search, apply CDTSM',
+  agent = 'Cursor CLI',
+}: {
+  mcp?: string
+  agent?: string
+}) {
   return (
     <svg viewBox="0 0 900 300" className="h-auto w-full font-sans" role="img" aria-labelledby="cdtsm-flow-title cdtsm-flow-desc">
       <title id="cdtsm-flow-title">How the pieces fit together</title>
       <desc id="cdtsm-flow-desc">
-        You prompt Cursor CLI. It searches Splunk Cloud through Splunk MCP and runs apply CDTSM, the Splunk AI Toolkit command that
+        You prompt {agent}. It searches Splunk Cloud through Splunk MCP and runs apply CDTSM, the Splunk AI Toolkit command that
         sends each time series to the Cisco Deep Time Series Model, self-hosted on Azure Container Apps. It creates the alert with
-        splunkctl over REST port 8089, where the write stops at CONFIRMATION_REQUIRED and Cursor asks you first.
+        splunkctl over REST port 8089, where the write stops at CONFIRMATION_REQUIRED and {agent === 'Cursor CLI' ? 'Cursor' : agent} asks you first.
       </desc>
       <defs>
         <marker id="cdtsm-flow-arrow" viewBox="0 0 8 8" refX={7} refY={4} markerWidth={7} markerHeight={7} orient="auto">
@@ -290,7 +310,7 @@ export function CdtsmFlowDiagram({ mcp = 'search, apply CDTSM' }: { mcp?: string
         </marker>
       </defs>
       <Box x={0} y={112} w={100} h={76} title="You" sub="prompt, approve" stroke="var(--border-strong)" />
-      <Box x={164} y={112} w={116} h={76} title="Cursor CLI" sub="the agent" stroke="var(--text-primary)" />
+      <Box x={164} y={112} w={116} h={76} title={agent} sub="the agent" stroke="var(--text-primary)" />
       <Box
         x={330}
         y={18}
@@ -338,12 +358,18 @@ export function CdtsmFlowDiagram({ mcp = 'search, apply CDTSM' }: { mcp?: string
 
 // Columns: You 0–100 · Cursor CLI 140–280 · agent.py 320–490 · model and tools 540–720 · Splunk 770–900.
 /** The Agentic SDK story: Cursor writes a script, and the script is the agent. No splunkctl, no approval. */
-export function SdkFlowDiagram({ mcp = '2 allowlisted tools' }: { mcp?: string }) {
+export function SdkFlowDiagram({
+  mcp = '2 allowlisted tools',
+  agent = 'Cursor CLI',
+}: {
+  mcp?: string
+  agent?: string
+}) {
   return (
     <svg viewBox="0 0 900 204" className="h-auto w-full font-sans" role="img" aria-labelledby="sdk-flow-title sdk-flow-desc">
       <title id="sdk-flow-title">How the pieces fit together</title>
       <desc id="sdk-flow-desc">
-        You prompt Cursor CLI, which writes and runs agent.py. The script uses the Splunk Agentic SDK to send the question to a
+        You prompt {agent}, which writes and runs agent.py. The script uses the Splunk Agentic SDK to send the question to a
         Gemini model on Vertex AI, which can call only the allowlisted Splunk MCP Server tools. Those tools read from Splunk Cloud,
         and the script prints structured output.
       </desc>
@@ -353,7 +379,7 @@ export function SdkFlowDiagram({ mcp = '2 allowlisted tools' }: { mcp?: string }
         </marker>
       </defs>
       <Box x={0} y={112} w={100} h={76} title="You" sub="prompt" stroke="var(--border-strong)" />
-      <Box x={140} y={112} w={140} h={76} title="Cursor CLI" sub="writes and runs" stroke="var(--text-primary)" />
+      <Box x={140} y={112} w={140} h={76} title={agent} sub="writes and runs" stroke="var(--text-primary)" />
       <Box x={320} y={112} w={170} h={76} title="agent.py" sub="Agentic SDK · ~30 lines" stroke="var(--status-success)" />
       <Box x={540} y={18} w={180} h={76} title="Gemini" sub="model · Vertex AI" stroke="var(--status-info)" />
       <Box x={540} y={112} w={180} h={76} title="Splunk MCP Server" sub={mcp} stroke="var(--action-primary)" />

@@ -5,7 +5,8 @@
 Writes <scenario>/artifacts/session.cast and prints each beat's time on the published clock, which is what
 scenario.yaml chapters and the gate point at. The screen is replayed through pyte, so stretches where only a
 spinner, token count, or timer moves are squeezed while every real change keeps its pace. Replacements keep
-their original length so the client's boxes and columns stay aligned (§6.3).
+their original length so the client's boxes and columns stay aligned (§6.3). It also saves <take>/retime.json
+(raw time, published time pairs) for pipeline.transcript, which times clients whose logs carry timestamps with it.
 
 Workspace files the take kept (`recording.keep`, in <take>/workspace/) are sanitized the same way and written to
 artifacts/ under the same name. With `notebookPane` in scenario.yaml it also writes the notebook pane's cast, from the
@@ -99,6 +100,9 @@ def post(scenario_dir: Path, take: str) -> None:
                 break
             best = new
         return round(best, 1)
+
+    # Raw-to-published time points, so a transcript can place log entries by their own timestamps (LogClock).
+    (run / "retime.json").write_text(json.dumps([[round(a, 3), round(b, 3)] for a, b in mapping]) + "\n")
 
     header.update({"command": "zsh"})
     header.pop("idle_time_limit", None)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CE-01 capture environment for Cursor CLI and GitHub Copilot CLI.
+"""CE-01 capture environment for Cursor CLI, GitHub Copilot CLI, and Claude Code.
 
   python3 scripts/ce01_capture.py setup            # build the neutral capture HOME (idempotent)
   python3 scripts/ce01_capture.py jira             # after setup: add Jira (acli + Atlassian MCP) for SO-07
@@ -22,6 +22,11 @@ MCP token come from .captures/ce01/stacks/<name>/ (built by scripts/stack_profil
 CAPTURE_CLIENT=copilot-cli builds the home for GitHub Copilot CLI instead of Cursor CLI (pipeline.capture sets it from
 the scenario's client.name): ~/.copilot/ with the Splunk MCP server, the skills, the trusted workspace, and a `copilot`
 launcher in ~/bin that fixes the flags every take runs with (recorder/clients/copilot-cli/copilot.tmpl).
+
+CAPTURE_CLIENT=claude-code builds it for Claude Code: ~/.claude/ (settings, skills, the Splunk MCP config), the
+trusted workspace with a CLAUDE.md that imports AGENTS.md, and a `claude` launcher in ~/bin
+(recorder/clients/claude-code/claude.tmpl). It signs in through the shared login keychain; never log in inside the
+capture HOME (it would replace the real home's login).
 """
 
 import json
@@ -46,6 +51,8 @@ SECRETS = PROFILE / "secrets" if PROFILE else ROOT / ".captures/ce01/secrets"
 SPLUNKCTL_CONFIG = PROFILE / "splunkctl.yaml" if PROFILE else REAL_HOME / ".splunkctl/config.yaml"
 MCP_ENV = PROFILE / "splunk-mcp.env" if PROFILE else REAL_HOME / ".cursor/mcp-secrets/splunk-mcp.env"
 TOOL_PATH = f"{REAL_HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin"
+# /usr/local/bin where it is installed there (as before); otherwise wherever it is on PATH (for example ~/.local/bin).
+SPLUNKCTL = "/usr/local/bin/splunkctl" if Path("/usr/local/bin/splunkctl").exists() else (shutil.which("splunkctl", path=TOOL_PATH) or "/usr/local/bin/splunkctl")
 # Every published demo runs on the CLI default. A take recorded with `--model` is remembered by the CLI,
 # so setup writes this back before each take.
 AUTO_BALANCE = {
@@ -143,7 +150,7 @@ def setup(model: str = "") -> None:
 
     shim = h / "bin/splunkctl"
     # The staging stack's CA is not in the system trust store.
-    shim.write_text('#!/bin/sh\nexec /usr/local/bin/splunkctl --insecure "$@"\n')
+    shim.write_text(f'#!/bin/sh\nexec {SPLUNKCTL} --insecure "$@"\n')
     shim.chmod(0o755)
 
     for path in (SPLUNKCTL_CONFIG, MCP_ENV):
@@ -163,8 +170,12 @@ def setup(model: str = "") -> None:
         (h / ".config/splunk-web-state.json").chmod(0o600)
 
     # Jira is opt-in per demo (`ce01_capture.py jira`); a plain setup leaves no trace of it.
-    for name in (*JIRA_SHIMS, *NOTEBOOK_SHIMS, *N8N_SHIMS, *OUTLOOK_SHIMS, "copilot"):
+    for name in (*JIRA_SHIMS, *NOTEBOOK_SHIMS, *N8N_SHIMS, *OUTLOOK_SHIMS, "copilot", "claude"):
         (h / "bin" / name).unlink(missing_ok=True)
+    # Claude Code's skills and CLAUDE.md belong to a claude-code take only; the capture home is shared, and another
+    # client's setup must not leave them behind (claude_setup writes both again).
+    shutil.rmtree(h / ".claude/skills", ignore_errors=True)
+    (h / "payments/CLAUDE.md").unlink(missing_ok=True)
     for name in ("jpterm-gates", "hunt.env", "n8n-contain.env"):
         (h / ".config" / name).unlink(missing_ok=True)
     render(CLIENT / "mcp.json.tmpl", h / ".cursor/mcp.json")
@@ -198,7 +209,7 @@ def setup(model: str = "") -> None:
                         "--agent", "cursor", "--global", "--yes", "--copy"],
                        env=env, cwd=h, check=True, stdout=subprocess.DEVNULL)
     # splunkctl ships its own skill; it only knows Claude and Codex paths, so copy it across.
-    subprocess.run(["/usr/local/bin/splunkctl", "--yes", "skill", "install", "--agent", "codex", "--global"],
+    subprocess.run([SPLUNKCTL, "--yes", "skill", "install", "--agent", "codex", "--global"],
                    env=env, cwd=h, check=True, stdout=subprocess.DEVNULL)
     shutil.copytree(h / ".agents/skills/splunkctl", skills / "splunkctl")
     shutil.rmtree(h / ".agents/skills/splunkctl")
@@ -207,6 +218,10 @@ def setup(model: str = "") -> None:
 
     if CLIENT_NAME == "copilot-cli":
         setup_copilot(skills)
+        return
+    if CLIENT_NAME == "claude-code":
+        import claude_setup
+        claude_setup.setup(CAPTURE_HOME, skills, render, TOOL_PATH)
         return
 
     # Cursor CLI hangs on a hand-written config, so only patch the one it generated on first run.
@@ -501,6 +516,9 @@ def main() -> None:
         search_reads()
     elif cmd == "notebook":
         notebook([c for c in (sys.argv[2] if len(sys.argv) > 2 else "").split(",") if c])
+    elif cmd == "login" and CLIENT_NAME == "claude-code":
+        sys.exit("Claude Code signs in through the shared login keychain; log in once in your real home (claude) and do "
+                 "not log in inside the capture HOME, which would replace that login.")
     elif cmd == "login":
         # The real copilot binary, not the capture home's launcher, which puts its flags before the subcommand.
         login = [shutil.which("copilot", path=TOOL_PATH) or "copilot", "login"] if CLIENT_NAME == "copilot-cli" \

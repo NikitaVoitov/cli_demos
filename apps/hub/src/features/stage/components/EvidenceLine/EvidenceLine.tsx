@@ -7,7 +7,7 @@ export function EvidenceLine({ entry }: { entry: DemoEntry }) {
 
   return (
     <p className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-subtle-foreground">
-      <Tag kind="gate" title="This recording is a stand-in built from the mockups. It will be replaced by a real Cursor CLI run.">
+      <Tag kind="gate" title={`This recording is a stand-in built from the mockups. It will be replaced by a real ${entry.scenario.client.name === 'claude-code' ? 'Claude Code' : 'Cursor CLI'} run.`}>
         Placeholder recording
       </Tag>
     </p>

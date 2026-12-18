@@ -40,7 +40,7 @@ It does **not** implement:
 
 - Sanity or any CMS sync.
 - Automated zellij driving, typed-key cadence, `waitFor` polling, retries, or CI capture.
-- Multi-client adapters or tests with Claude Code, Codex, or Copilot.
+- Multi-client adapters or tests with Claude Code, Codex, or Copilot (Cursor, Copilot, and Claude Code were added later; see §0.13).
 - Cursor session-log parsing or automatic Commands/Transcript generation.
 - Two independently recorded approval branches.
 - Browser video, CDP screencasting, rrweb, frame synchronization, or focus-track derivation.
@@ -466,6 +466,30 @@ workflow:
 **Upgrading n8n** means a new image and digest in `recorder/n8n-preview.yaml`, a fresh snapshot, and the pane check. The selectors and the `openWorkflow` contract are the things to watch.
 
 **Publishing.** The snapshot publishes n8n's frontend code on the hub. The build leaves it out when no scenario draws a workflow, so a hub without n8n demos ships none of it.
+
+### 0.13 Claude Code as a recorded client
+
+Claude Code is the third recorded client after Cursor CLI and Copilot CLI (`client.name: claude-code`). It reuses every step
+unchanged except where its log and TUI differ; all of this was observed on a spike take of CE-08 (Claude Code 2.1.348, Haiku 5.5).
+
+1. **Adapter.** `pipeline/clients/claude_code.py` reads `~/.claude/projects/<workspace>/<id>.jsonl`: assistant `tool_use` blocks are paired with
+   `tool_result` blocks by id; a shell-mode (`!`) command is `<bash-input>` then HTML-escaped `<bash-stdout>`; failures carry `is_error`.
+2. **Timing by log timestamp.** The TUI folds tool use into "Ran N shell commands", so `CastClock` and `ScreenClock` left 19 of 34
+   entries on one time. Every log entry has an ISO timestamp, the take's `clock.json` holds the cast's epoch start, and
+   `pipeline.post` now saves `retime.json` (raw to published points). `pipeline.transcript`'s `LogClock` (`pipeline/clients/log_clock.py`) maps one through the other
+   for adapters that set `LOG_CLOCK`. This is the general answer for any client whose log is timestamped and whose TUI hides calls.
+3. **The gate check reads the log.** An adapter may define `gate_seen(store, evidence)`; `pipeline.capture` then checks tool results
+   in the log instead of the cast for `require: gate`.
+4. **Adapter hooks in the driver.** `SHELL_STARTS_TURN` (the agent answers a `!` command, so wait it out) and `QUIT` (the keys that quit;
+   the default is two Ctrl+C presses) are optional adapter attributes read by `beat_commands`.
+5. **Capture home.** `ce01_capture.py setup` with `CAPTURE_CLIENT=claude-code` calls `scripts/claude_setup.py`, which writes `~/.claude/settings.json` (bypass mode, MCP write
+   tools and the `AskUserQuestion` form denied), pins onboarding, trust, and the auto-mode nudge in `~/.claude.json`, writes `payments/CLAUDE.md` (`@AGENTS.md`), copies
+   the skills, and installs the `claude` launcher with `--strict-mcp-config`. Auth is the shared login keychain.
+
+The sanitizer also learned two things from Sonnet takes: Claude Code truncates long paths to `/Users/S…` (not a home directory), and `playwright-cli` URLs carry the stack's web host, which `pipeline.sanitize` now replaces from each stack's `web_base`.
+
+The spike scenario lives outside `scenarios/` (git-ignored, under `.captures/spikes/`), so the hub never loads it. Details and what is
+still open (header text on screen): `.agents/skills/demo-author/SKILL.md`, "Recording with Claude Code".
 
 ## 1. Target design at a glance
 
