@@ -216,6 +216,8 @@ def build_entries(events: list[Event], adapter, scenario: dict, clock: CastClock
                 if rule["how"] == "write" and rule["re"].search(data["path"]):
                     rule["hits"].append((len(entries), "mark"))
     # Commands typed in the recorded shell after the client quit (a `leave` beat) are not in its session log.
+    if hasattr(clock, "use"):
+        clock.use(None)
     left = False
     for beat in (scenario.get("recording") or {}).get("beats", []):
         left = left or bool(beat.get("leave"))
@@ -300,7 +302,7 @@ def main() -> None:
         scenario = {**scenario, "_workflow_file": re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") + ".json"}
     if getattr(adapter, "LOG_CLOCK", False):
         # The take folder holds the session log in session/, beside the clock and retime files.
-        clock = LogClock(args.store.resolve().parent.parent)
+        clock = LogClock(args.store.resolve().parent.parent, CastClock(cast))
     else:
         clock = (ScreenClock if getattr(adapter, "SCREEN_CLOCK", False) else CastClock)(cast)
     entries = build_entries(events, adapter, scenario, clock)

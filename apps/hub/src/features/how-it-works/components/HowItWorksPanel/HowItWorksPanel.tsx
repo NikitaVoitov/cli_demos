@@ -44,15 +44,15 @@ export function HowItWorksPanel({ entry }: { entry: DemoEntry }) {
         </h2>
         <div className="mx-auto max-w-[1000px]">
           {entry.content.flow?.kind === 'sdk' ? (
-            <SdkFlowDiagram mcp={entry.content.flow.mcp} />
+            <SdkFlowDiagram mcp={entry.content.flow.mcp} agent={entry.content.flow.agent} />
           ) : entry.content.flow?.kind === 'jira' ? (
-            <JiraFlowDiagram mcp={entry.content.flow.mcp} />
+            <JiraFlowDiagram mcp={entry.content.flow.mcp} agent={entry.content.flow.agent} />
           ) : entry.content.flow?.kind === 'cdtsm' ? (
-            <CdtsmFlowDiagram mcp={entry.content.flow.mcp} />
+            <CdtsmFlowDiagram mcp={entry.content.flow.mcp} agent={entry.content.flow.agent} />
           ) : entry.content.flow?.kind === 'notebook' ? (
             <NotebookFlowDiagram mcp={entry.content.flow.mcp} agent={entry.content.flow.agent} />
           ) : entry.content.flow?.kind === 'phishing' ? (
-            <PhishingFlowDiagram />
+            <PhishingFlowDiagram agent={entry.content.flow.agent} />
           ) : entry.content.flow?.kind === 'saia' ? (
             <SaiaFlowDiagram />
           ) : entry.content.flow?.kind === 'dac' ? (

@@ -483,7 +483,7 @@ unchanged except where its log and TUI differ; all of this was observed on a spi
 4. **Adapter hooks in the driver.** `SHELL_STARTS_TURN` (the agent answers a `!` command, so wait it out) and `QUIT` (the keys that quit;
    the default is two Ctrl+C presses) are optional adapter attributes read by `beat_commands`.
 5. **Capture home.** `ce01_capture.py setup` with `CAPTURE_CLIENT=claude-code` calls `scripts/claude_setup.py`, which writes `~/.claude/settings.json` (bypass mode, MCP write
-   tools denied), pins onboarding, trust, and the auto-mode nudge in `~/.claude.json`, writes `payments/CLAUDE.md` (`@AGENTS.md`), copies
+   tools and the `AskUserQuestion` form denied), pins onboarding, trust, and the auto-mode nudge in `~/.claude.json`, writes `payments/CLAUDE.md` (`@AGENTS.md`), copies
    the skills, and installs the `claude` launcher with `--strict-mcp-config`. Auth is the shared login keychain.
 
 The sanitizer also learned two things from Sonnet takes: Claude Code truncates long paths to `/Users/S…` (not a home directory), and `playwright-cli` URLs carry the stack's web host, which `pipeline.sanitize` now replaces from each stack's `web_base`.

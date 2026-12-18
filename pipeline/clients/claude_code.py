@@ -17,11 +17,10 @@ from pathlib import Path
 
 from . import Event
 
-# How the TUI shows the client is working, and how it shows it is ready for a prompt (for the capture driver).
-# Seen in a real session: the footer reads "bypass permissions on (shift+tab to cycle)" and adds " · esc to interrupt"
-# only while a turn runs. "? for shortcuts" never appears in bypass mode.
+# How the TUI shows the client is working (for the capture driver). Seen in a real session: the footer reads
+# "bypass permissions on (shift+tab to cycle)" and adds " · esc to interrupt" only while a turn runs. The launch beat's
+# `waitFor` is that footer text (scenario.yaml); "? for shortcuts" never appears in bypass mode.
 TURN_STARTED = "esc to interrupt"
-READY = "bypass permissions on"
 SCREEN_CLOCK = False   # times come from the log instead (LOG_CLOCK)
 # Claude Code folds a run of tool calls into "Ran N shell commands", so most entries' text is never on screen to be
 # found. Every log entry has a timestamp instead: pipeline.transcript places events with it (LogClock).
@@ -40,12 +39,16 @@ _BASH_STDOUT = re.compile(r"<bash-stdout>(.*?)</bash-stdout>", re.S)
 _BASH_STDERR = re.compile(r"<bash-stderr>(.*?)</bash-stderr>", re.S)
 # A failed Bash call's result may start with this line (UNVERIFIED wording; real refusals arrived with is_error).
 _EXIT = re.compile(r"^Exit code (\d+)\n?")
+# The Read tool numbers every line: "N<TAB>text" in the log (2.1.349), "     N→text" on the screen.
+_NUMBERED = re.compile(r"^\s*\d+[\t\u2192]")
 
 
 def find_store(capture_home: Path, prompt: str) -> Path:
     """The session whose user messages contain the scenario prompt; newest wins."""
     logs = sorted((capture_home / ".claude/projects").glob("*/*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True)
-    needle = json.dumps(prompt[:80])[1:-1]
+    # Claude Code writes raw UTF-8 (a real log has "…", never "\u2026"), so don't escape non-ASCII; quotes and newlines
+    # are still JSON-escaped inside the log's strings.
+    needle = json.dumps(prompt[:80], ensure_ascii=False)[1:-1]
     for log in logs:
         if needle in log.read_text(errors="replace"):
             return log
@@ -146,12 +149,21 @@ def normalize_call(call: Event) -> tuple[str, dict]:
         _, server, tool = (call.tool.split("__", 2) + ["", ""])[:3]
         return "mcp", {"server": server, "tool": tool, "args": call.args, "output": call.result}
     if call.tool == "Read":
-        return "read", {"path": call.args.get("file_path", ""), "output": call.result}
+        return "read", {"path": call.args.get("file_path", ""), "output": strip_line_numbers(call.result)}
     if call.tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
         return "write", {"path": call.args.get("file_path") or call.args.get("notebook_path", "")}
     if call.tool == "Skill":
         return "skill", {"name": call.args.get("skill") or call.args.get("command", "")}
     return "plumbing", {}
+
+
+def strip_line_numbers(text: str) -> str:
+    """Drop the Read tool's line-number prefix, so a file reads as the file (and front matter starts a line).
+    Only when every non-empty line has one: a file that merely contains a number and a tab is left alone."""
+    lines = text.split("\n")
+    if not text or not all(_NUMBERED.match(line) for line in lines if line.strip()):
+        return text
+    return "\n".join(_NUMBERED.sub("", line, count=1) for line in lines)
 
 
 def shell_output(result: str, is_error: bool = False) -> dict:
@@ -163,5 +175,6 @@ def shell_output(result: str, is_error: bool = False) -> dict:
 
 
 def mcp_label(server: str, tool: str) -> str:
-    """The text the TUI draws for an MCP call. Claude Code is timed from its log, so this is not used for it."""
+    """The text the capture-time clocks search for to place an MCP call. Part of the adapter interface; Claude Code's
+    LogClock places a call by its log timestamp and only searches for this text when an entry has none."""
     return tool

@@ -170,8 +170,12 @@ def setup(model: str = "") -> None:
         (h / ".config/splunk-web-state.json").chmod(0o600)
 
     # Jira is opt-in per demo (`ce01_capture.py jira`); a plain setup leaves no trace of it.
-    for name in (*JIRA_SHIMS, *NOTEBOOK_SHIMS, *N8N_SHIMS, *OUTLOOK_SHIMS, "copilot"):
+    for name in (*JIRA_SHIMS, *NOTEBOOK_SHIMS, *N8N_SHIMS, *OUTLOOK_SHIMS, "copilot", "claude"):
         (h / "bin" / name).unlink(missing_ok=True)
+    # Claude Code's skills and CLAUDE.md belong to a claude-code take only; the capture home is shared, and another
+    # client's setup must not leave them behind (claude_setup writes both again).
+    shutil.rmtree(h / ".claude/skills", ignore_errors=True)
+    (h / "payments/CLAUDE.md").unlink(missing_ok=True)
     for name in ("jpterm-gates", "hunt.env", "n8n-contain.env"):
         (h / ".config" / name).unlink(missing_ok=True)
     render(CLIENT / "mcp.json.tmpl", h / ".cursor/mcp.json")

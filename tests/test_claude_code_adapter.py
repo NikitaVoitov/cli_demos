@@ -17,7 +17,7 @@ assert events[-1].kind == "agent" and events[-1].text == "Done."
 
 actions = [(e.tool, *cc.normalize_call(e)) for e in events if e.kind == "call"]
 names = [a[1] for a in actions]
-assert names == ["skill", "shell", "shell", "mcp", "write", "read", "plumbing", "shell"], names
+assert names == ["skill", "shell", "shell", "mcp", "write", "read", "read", "read", "plumbing", "shell"], names
 
 skill = actions[0][2]
 assert skill == {"name": "splunkctl"}, skill
@@ -34,6 +34,16 @@ assert mcp["args"] == {"query": "index=main | head 1"} and '"results"' in mcp["o
 
 assert actions[4][2] == {"path": "/h/payments/fix.spl"}
 assert actions[5][2]["path"].endswith("SKILL.md") and "splunkctl" in actions[5][2]["output"]
+
+# Numbered Read results (a tab in the log, an arrow on screen) come back as the file, so the front matter is found.
+from pipeline.transcript import _skill_name  # noqa: E402
+
+for action, name in ((actions[6][2], "real-a"), (actions[7][2], "real-b")):
+    assert action["output"].startswith("---\nname: real-"), action["output"]
+    assert _skill_name(action["path"], action["output"]) == name, action
+assert cc.strip_line_numbers("1\ta\n2\tb\n3\t") == "a\nb\n"
+assert cc.strip_line_numbers("12\tnot numbered output\nplain") == "12\tnot numbered output\nplain"   # not every line
+assert cc.strip_line_numbers("") == ""
 
 by_user = [e for e in events if e.kind == "call" and e.by_user]
 assert len(by_user) == 1 and by_user[0].args["command"] == "splunkctl saved-search list", by_user
@@ -68,4 +78,55 @@ with tempfile.TemporaryDirectory() as tmp:
         clock.use(Event("agent", ts=ts))
         got.append(clock.at("ignored"))
     assert got == [0.0, 5.0, 5.0, 5.0], got   # never runs backwards; no time keeps the last
+
+# find_store matches a prompt with non-ASCII characters, quotes, and a newline against the raw UTF-8 log.
+with tempfile.TemporaryDirectory() as tmp:
+    home = Path(tmp)
+    logdir = home / ".claude/projects/-w"
+    logdir.mkdir(parents=True)
+    prompt = 'Révise la recherche « errors » — "vite"\nmaintenant'
+    (logdir / "other.jsonl").write_text(json.dumps({"type": "user", "message": {"content": "something else"}}) + "\n")
+    (logdir / "mine.jsonl").write_text(json.dumps({"type": "user", "message": {"content": prompt}}, ensure_ascii=False) + "\n")
+    assert cc.find_store(home, prompt).name == "mine.jsonl"
+
+# Commands typed after a `leave` beat are not in the log. They are found on the cast, searching forward from the last
+# logged event, so their times differ instead of all taking the last event's time.
+from pipeline.transcript import CastClock, build_entries  # noqa: E402
+
+with tempfile.TemporaryDirectory() as tmp:
+    take = Path(tmp)
+    (take / "clock.json").write_text(json.dumps({"t0": 1000.0}))
+    (take / "retime.json").write_text(json.dumps([[0, 0], [10, 10], [20, 20], [30, 30]]))
+    cast = take / "session.cast"
+    cast.write_text("\n".join([json.dumps({"version": 2, "width": 80, "height": 24})] + [json.dumps(row) for row in (
+        [1.0, "o", "$ splunkctl early\r\n"],       # the same text earlier on the screen must not win
+        [9.0, "o", "agent: done\r\n"],
+        [12.0, "o", "$ splunkctl early\r\n"],      # the leave command, typed after the client quit
+        [25.0, "o", "$ splunkctl second\r\n"])]) + "\n")
+    scenario = {"recording": {"beats": [{"leave": True}, {"run": "splunkctl early"}, {"run": "splunkctl second"}]}}
+    entries = build_entries([Event("agent", text="done", ts=1011.0)], cc, scenario, LogClock(take, CastClock(cast)))
+    times = [e["t"] for e in entries]
+    assert times == [10.0, 12.0, 25.0], times
+    assert len(set(times)) > 1, "post-leave commands all took the last event's time"
+
+# The signed-in account never reaches a published file: its values are read from the capture home's state and replaced.
+from pipeline import sanitize  # noqa: E402
+
+with tempfile.TemporaryDirectory() as tmp:
+    state = Path(tmp) / ".claude.json"
+    state.write_text(json.dumps({"oauthAccount": {
+        "emailAddress": "pat.example@corp.test", "displayName": "Patricia", "fullName": "Patricia Example",
+        "organizationName": "Corp Test Org", "accountUuid": "0a1b2c3d-1111-2222-3333-444455556666",
+        "organizationUuid": "9f8e7d6c-aaaa-bbbb-cccc-ddddeeeeffff"}}))
+    original = sanitize.CLAUDE_STATE
+    sanitize.CLAUDE_STATE = state
+    try:
+        screen = "Patricia Example · Corp Test Org · pat.example@corp.test · 0a1b2c3d-1111-2222-3333-444455556666"
+        assert len(sanitize.leftovers(screen)) == 5, sanitize.leftovers(screen)
+        clean = sanitize.apply(screen, sanitize.find_replacements(screen))
+        assert len(clean) == len(screen) and not sanitize.leftovers(clean), clean
+        assert "Patricia" not in clean and "Corp Test" not in clean and "corp.test" not in clean, clean
+    finally:
+        sanitize.CLAUDE_STATE = original
+assert sanitize.find_replacements("Claude Enterprise") == {}   # the plan name is not an identity
 print("claude_code adapter: ok")

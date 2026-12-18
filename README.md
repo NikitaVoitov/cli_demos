@@ -125,7 +125,7 @@ brew install --cask copilot-cli               # GitHub Copilot CLI, for demos wi
 # Claude Code, for demos with client.name: claude-code: https://docs.claude.com/en/docs/claude-code/setup
 ```
 
-`splunkctl` ([releases](https://github.com/splunk/splunkctl/releases)) must be at `/usr/local/bin/splunkctl`; on macOS run
+`splunkctl` ([releases](https://github.com/splunk/splunkctl/releases)) should be at `/usr/local/bin/splunkctl`; setup falls back to another directory on the tool PATH (`~/.local/bin`, Homebrew) when that file is missing. On macOS run
 `xattr -d com.apple.quarantine` on the binary. Optional: Docker (the n8n canvas snapshot), `acli` (Jira demo SO-07).
 
 **2. Clone and install**
@@ -225,7 +225,7 @@ A scenario with `client: { name: claude-code, label: Claude Code }` is recorded 
 `CLAUDE.md` that imports `AGENTS.md` (Claude Code reads only `CLAUDE.md`, so the hints still reach it), and installs a
 `claude` launcher in the capture home's `bin/` with the flags every take uses
 ([recorder/clients/claude-code/claude.tmpl](recorder/clients/claude-code/claude.tmpl)): only the Splunk MCP server,
-bypass-permissions mode, and the MCP write tools denied.
+bypass-permissions mode, and the MCP write tools and the `AskUserQuestion` form denied (`permissions.deny` in settings.json only).
 
 ```sh
 CAPTURE_CLIENT=claude-code .captures/venv/bin/python scripts/ce01_capture.py setup

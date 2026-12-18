@@ -3,6 +3,7 @@
 Replacements keep the original length so TUI boxes and columns in a cast stay aligned.
 """
 
+import json
 import re
 from pathlib import Path
 from urllib.parse import urlparse
@@ -30,6 +31,25 @@ def _stack_web_hosts() -> list[str]:
     return hosts
 
 
+CLAUDE_STATE = Path("/Users/Shared/splunk-demo/.claude.json")   # the capture home's Claude Code state
+
+
+def _claude_identity() -> dict[str, str]:
+    """The account Claude Code is signed in to in the capture home (read from its state at run time, never stored):
+    email, names, organization, and the account and organization UUIDs. Short values are skipped, as they would match
+    ordinary words."""
+    try:
+        account = json.loads(CLAUDE_STATE.read_text()).get("oauthAccount") or {}
+    except (OSError, ValueError):
+        return {}
+    found = {}
+    for key in ("emailAddress", "displayName", "fullName", "organizationName", "accountUuid", "organizationUuid"):
+        value = account.get(key)
+        if isinstance(value, str) and len(value) >= 5:
+            found[key] = value
+    return found
+
+
 def _same_length(value: str, template: str) -> str:
     return (template * (len(value) // len(template) + 1))[: len(value)]
 
@@ -48,6 +68,14 @@ def find_replacements(text: str) -> dict[str, str]:
     for host in _stack_web_hosts():
         if host in text:
             reps[host] = re.sub(r"\d", "0", host) if re.fullmatch(r"[\d.]+", host) else _same_length(host, "acme-demo-web")
+    for key, value in _claude_identity().items():
+        if value in text:
+            if key.endswith("Uuid"):
+                reps[value] = re.sub(r"[0-9a-f]", "0", value)
+            elif key == "emailAddress":
+                reps[value] = _same_length("x" * max(len(value) - len("@example.com"), 1), "analyst") + "@example.com"
+            else:
+                reps[value] = _same_length(value, "Acme Demo Account")
     for inst in set(re.findall(r"\b(?:sh|idx|c0m)-?i-[0-9a-f]{8,17}\b", text)):
         prefix = inst.split("-i-")[0]
         reps[inst] = f"{prefix}-i-" + "0" * (len(inst) - len(prefix) - 3)
@@ -109,4 +137,5 @@ def leftovers(text: str) -> list[str]:
     if len(owner) >= 3 and owner in text:
         found.add(owner)
     found.update(host for host in _stack_web_hosts() if host in text)
+    found.update(value for value in _claude_identity().values() if value in text)
     return sorted(found)

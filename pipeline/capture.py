@@ -6,7 +6,8 @@
 Beat types, shared by every demo:
   comment   a shell comment typed before the client starts
   run       a shell command, e.g. launching the client (`agent`, `copilot`, or `claude` gets --model when one is set)
-  shell     a command typed in the client's shell mode (a client whose agent answers it, Claude Code, is then waited out)
+  shell     a command typed in the client's shell mode (a client whose agent answers it, Claude Code, is then waited out;
+            `turnTimeout: <seconds>` on the beat sets how long, default 300)
   prompt    text typed to the client, then a wait until it starts working
   wait      wait until the client's turn ends; `require: gate` checks the cast shows the refusal (recording.gateEvidence,
             or the beat's own `evidence`, which a demo with several gates sets per gate)
@@ -149,8 +150,9 @@ def prepare(recording: dict, home: Path, client: str = "cursor-cli") -> dict[str
         gated = ",".join(recording["notebook"]["gated"])
         subprocess.run([sys.executable, str(ROOT / "scripts/ce01_capture.py"), "notebook", gated], check=True, cwd=ROOT)
     workspace = home / recording["workspace"]
+    keep = {"AGENTS.md"} | ({"CLAUDE.md"} if client == "claude-code" else set())
     for path in workspace.iterdir():
-        if path.name not in ("AGENTS.md", "CLAUDE.md"):
+        if path.name not in keep:
             shutil.rmtree(path) if path.is_dir() else path.unlink()
     for transcripts in (home / ".cursor/projects").glob("*/agent-transcripts"):
         shutil.rmtree(transcripts, ignore_errors=True)

@@ -4,13 +4,35 @@ Kept in its own file so the shared capture script carries no Claude-specific cod
 """
 
 import json
+import os
 import shutil
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CLAUDE = ROOT / "recorder/clients/claude-code"
-# Claude Code's deny rules for the Splunk MCP write tools; the launcher reads them from ~/.config/claude-deny.
-CLAUDE_DENY = ["mcp__splunk__search_create_splunk_alert", "mcp__splunk__search_record_containment_action"]
+# Claude Code's deny rules, written to settings.json "permissions.deny": the Splunk MCP write tools, and the
+# AskUserQuestion form, which would otherwise answer AGENTS.md's "ask the user at a gate" with a modal instead of a
+# message (the Copilot launcher does the same with --no-ask-user). Subagents (Task) are left on: they don't stall a take.
+CLAUDE_DENY = ["mcp__splunk__search_create_splunk_alert", "mcp__splunk__search_record_containment_action",
+               "AskUserQuestion"]
+
+
+def find_claude(tool_path: str) -> str:
+    """The real `claude` binary: on the tool PATH (~/.local/bin, Homebrew, /usr/local/bin), else in npm's global bin."""
+    searched = tool_path.split(os.pathsep)
+    found = shutil.which("claude", path=tool_path)
+    if not found and shutil.which("npm", path=tool_path):
+        prefix = subprocess.run(["npm", "config", "get", "prefix"], capture_output=True, text=True,
+                                env={**os.environ, "PATH": tool_path}).stdout.strip()
+        if prefix:
+            searched.append(f"{prefix}/bin")
+            found = shutil.which("claude", path=f"{prefix}/bin")
+    if not found:
+        raise SystemExit("Claude Code is not installed in any of: " + ", ".join(searched)
+                         + "\ninstall it (https://docs.claude.com/en/docs/claude-code/setup) or put its directory on the tool path"
+                         + " (TOOL_PATH in scripts/ce01_capture.py), then rerun setup.")
+    return found
 
 
 def setup(h: Path, installed_skills: Path, render, tool_path: str) -> None:
@@ -50,10 +72,8 @@ def setup(h: Path, installed_skills: Path, render, tool_path: str) -> None:
     state_path.chmod(0o600)
     # Claude Code reads CLAUDE.md, not AGENTS.md; the import keeps one set of instructions (and the hints) for all clients.
     (h / "payments/CLAUDE.md").write_text("@AGENTS.md\n")
-    (h / ".config/claude-deny").write_text("".join(f"{rule}\n" for rule in CLAUDE_DENY))
-    real = shutil.which("claude", path=tool_path)
-    if not real:
-        raise SystemExit("Claude Code is not installed: https://docs.claude.com/en/docs/claude-code/setup")
+    (h / ".config/claude-deny").unlink(missing_ok=True)   # an earlier version of the launcher read it
+    real = find_claude(tool_path)
     launcher = h / "bin/claude"
     launcher.write_text((CLAUDE / "claude.tmpl").read_text().replace("__CLAUDE_BIN__", real))
     launcher.chmod(0o755)

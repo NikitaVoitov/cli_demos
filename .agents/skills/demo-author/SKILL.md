@@ -12,7 +12,7 @@ The full design is `docs/demo_pipeline_architecture.md`; §0.10 covers capture a
 ## Before you start
 
 - Run `python3 scripts/doctor.py` (add `--capture` to record). It lists missing tools with the fix for each; the root `README.md` has the full setup.
-- Pick a use case from `docs/headless_use_case_matrix.md` (its Agent Skills table, §4.5, names the skill each use case stars). The **recorded** client is Cursor CLI (default), GitHub Copilot CLI (`client.name: copilot-cli`), or Claude Code (`client.name: claude-code`); both are covered below; the agent that **authors** can be any.
+- Pick a use case from `docs/headless_use_case_matrix.md` (its Agent Skills table, §4.5, names the skill each use case stars). The **recorded** client is Cursor CLI (default), GitHub Copilot CLI (`client.name: copilot-cli`), or Claude Code (`client.name: claude-code`); all three are covered below; the agent that **authors** can be any.
 - The recorded client loads `search-and-dashboard-troubleshooter`, `splunkctl`, and `playwright-cli` by default. For another Splunk Agent Skill add `recording.skills: [splunk-search]` to `scenario.yaml` (names from `splunk/splunk-agent-skills`); setup reinstalls the client's skills from scratch each take.
 - Stack access and tokens come from `.env` (copy `.env.example`) and a stack profile (`recording.stackProfile`); see the README. A scenario with no `captured` artifacts (`source: metadata`) is a planned demo, not a broken one.
 
@@ -93,14 +93,14 @@ Setup sheets: `scenarios/so-08-phishing-containment/fixtures/LAUNCHPAD_SETUP.md`
 Fixtures, hints, gates, post, and narration are the same as for the other clients. Setup and checks: README, "Recording
 with Claude Code". The adapter is `pipeline/clients/claude_code.py`; `python3 tests/test_claude_code_adapter.py` tests it.
 
-- **The capture home** gets `~/.claude/` (`settings.json` with bypass mode and the Splunk MCP write tools denied, `mcp.json`,
+- **The capture home** gets `~/.claude/` (`settings.json` with bypass mode and the Splunk MCP write tools and `AskUserQuestion` denied (rules in settings only: `--disallowedTools` is variadic, so the launcher doesn't repeat them), `mcp.json`,
   skills), `payments/CLAUDE.md` containing `@AGENTS.md` (hints reach it through that import), and a `claude` launcher with
   `--strict-mcp-config`. It signs in through the shared login keychain: never log in inside the capture home.
 - **The log** is `~/.claude/projects/<workspace>/<id>.jsonl`; the capture copies it to `session/session.jsonl`. Tool results
   are complete even where the TUI folded them.
 - **Transcript times come from the log's timestamps, not the screen.** Claude Code folds a run of tool calls into "Ran N
   shell commands", so their text never appears on screen to be found. `pipeline.post` saves `retime.json`, and
-  `pipeline.transcript` maps each log entry through it (`LOG_CLOCK`). Run post before transcript.
+  `pipeline.transcript` maps each log entry through it (`LOG_CLOCK`). Run post before transcript. Commands typed after a `leave` beat are not in the log, so they are found on the cast, searching forward from the last logged event.
 - **The `require: gate` check reads the log,** not the cast: the refusal is folded on screen and the agent's wording varies.
   Set `gateEvidence` to text the wrapper prints (`requires confirmation`), not to anything the agent might say.
 - **A `!` shell-mode command starts an agent turn.** The agent answers it (`SHELL_STARTS_TURN`), so the shell beat waits that

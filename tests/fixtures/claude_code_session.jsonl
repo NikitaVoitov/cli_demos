@@ -15,6 +15,10 @@
 {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t5", "content": "File created"}]}}
 {"type": "assistant", "message": {"id": "m6", "role": "assistant", "content": [{"type": "tool_use", "id": "t6", "name": "Read", "input": {"file_path": "/h/.claude/skills/splunkctl/SKILL.md"}}]}}
 {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t6", "content": "---\nname: splunkctl\n---"}]}}
+{"type": "assistant", "message": {"id": "mt6a", "role": "assistant", "content": [{"type": "tool_use", "id": "t6a", "name": "Read", "input": {"file_path": "/h/.claude/skills/dir-a/SKILL.md"}}]}}
+{"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t6a", "content": "1\t---\n2\tname: real-a\n3\tdescription: numbered with a tab\n4\t---\n5\t"}]}}
+{"type": "assistant", "message": {"id": "mt6b", "role": "assistant", "content": [{"type": "tool_use", "id": "t6b", "name": "Read", "input": {"file_path": "/h/.claude/skills/dir-b/SKILL.md"}}]}}
+{"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t6b", "content": "     1\u2192---\n     2\u2192name: real-b\n     3\u2192---\n     4\u2192"}]}}
 {"type": "assistant", "message": {"id": "m7", "role": "assistant", "content": [{"type": "tool_use", "id": "t7", "name": "TodoWrite", "input": {}}]}}
 {"type": "assistant", "isSidechain": true, "message": {"id": "s1", "role": "assistant", "content": [{"type": "text", "text": "subagent chatter"}]}}
 {"type": "user", "message": {"role": "user", "content": "<bash-input>splunkctl saved-search list</bash-input>"}}
