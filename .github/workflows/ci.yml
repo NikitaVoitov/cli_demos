@@ -44,6 +44,9 @@ jobs:
             python -m pipeline.narrate "${dir%/}" --check
           done
 
+      - name: Test the Claude Code adapter
+        run: python tests/test_claude_code_adapter.py
+
       - name: Install hub dependencies
         working-directory: ${{ env.HUB }}
         run: npm ci

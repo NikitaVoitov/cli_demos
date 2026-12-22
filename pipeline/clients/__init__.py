@@ -14,3 +14,4 @@ class Event:
     args: dict[str, Any] = field(default_factory=dict)
     result: str = ""
     by_user: bool = False          # a call the person ran directly (Cursor shell mode, Claude Code "!")
+    ts: float = 0.0                # epoch seconds the client logged it, when the log has times (0 when it does not)

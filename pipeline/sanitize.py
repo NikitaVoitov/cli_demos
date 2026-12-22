@@ -3,8 +3,10 @@
 Replacements keep the original length so TUI boxes and columns in a cast stay aligned.
 """
 
+import json
 import re
 from pathlib import Path
+from urllib.parse import urlparse
 
 STACKS = Path(__file__).resolve().parent.parent / ".captures/ce01/stacks"
 DOTENV = Path(__file__).resolve().parent.parent / ".env"
@@ -17,6 +19,35 @@ def _github_owner() -> str:
             if line.startswith("DAC_DEMO_REPO="):
                 return line.split("=", 1)[1].strip().strip("\"'").split("/")[0]
     return ""
+
+
+def _stack_web_hosts() -> list[str]:
+    """Hosts (or bare IPs) of the captured stacks' Splunk Web, which a client prints in URLs it opens."""
+    hosts = []
+    for base in STACKS.glob("*/secrets/web_base"):
+        host = urlparse(base.read_text().strip()).hostname or ""
+        if len(host) >= 5 and not host.endswith(".splunkcloud.com"):
+            hosts.append(host)
+    return hosts
+
+
+CLAUDE_STATE = Path("/Users/Shared/splunk-demo/.claude.json")   # the capture home's Claude Code state
+
+
+def _claude_identity() -> dict[str, str]:
+    """The account Claude Code is signed in to in the capture home (read from its state at run time, never stored):
+    email, names, organization, and the account and organization UUIDs. Short values are skipped, as they would match
+    ordinary words."""
+    try:
+        account = json.loads(CLAUDE_STATE.read_text()).get("oauthAccount") or {}
+    except (OSError, ValueError):
+        return {}
+    found = {}
+    for key in ("emailAddress", "displayName", "fullName", "organizationName", "accountUuid", "organizationUuid"):
+        value = account.get(key)
+        if isinstance(value, str) and len(value) >= 5:
+            found[key] = value
+    return found
 
 
 def _same_length(value: str, template: str) -> str:
@@ -34,10 +65,22 @@ def find_replacements(text: str) -> dict[str, str]:
         stack = stack_id.read_text().strip()
         if len(stack) >= 5 and stack in text:
             reps[stack] = _same_length(stack, "acme-demo-stack1")
+    for host in _stack_web_hosts():
+        if host in text:
+            reps[host] = re.sub(r"\d", "0", host) if re.fullmatch(r"[\d.]+", host) else _same_length(host, "acme-demo-web")
+    for key, value in _claude_identity().items():
+        if value in text:
+            if key.endswith("Uuid"):
+                reps[value] = re.sub(r"[0-9a-f]", "0", value)
+            elif key == "emailAddress":
+                reps[value] = _same_length("x" * max(len(value) - len("@example.com"), 1), "analyst") + "@example.com"
+            else:
+                reps[value] = _same_length(value, "Acme Demo Account")
     for inst in set(re.findall(r"\b(?:sh|idx|c0m)-?i-[0-9a-f]{8,17}\b", text)):
         prefix = inst.split("-i-")[0]
         reps[inst] = f"{prefix}-i-" + "0" * (len(inst) - len(prefix) - 3)
-    for home in set(re.findall(r"/Users/(?!Shared\b)[A-Za-z0-9._-]+", text)):
+    # A client that truncates a long path on screen (Claude Code) draws /Users/S… for /Users/Shared; that is not a home.
+    for home in set(re.findall(r"/Users/(?!Shared\b)(?!S(?:h(?:a(?:r(?:ed?)?)?)?)?\u2026)[A-Za-z0-9._-]+", text)):
         reps[home] = "/Users/" + _same_length(home[len("/Users/"):], "demo")
     for ip in set(re.findall(r"\b(?:10|172|192)\.\d{1,3}\.\d{1,3}\.\d{1,3}\b", text)):
         reps[ip] = re.sub(r"\d", "0", ip)
@@ -84,7 +127,7 @@ def apply(text: str, reps: dict[str, str]) -> str:
     return text
 
 
-LEFTOVER = re.compile(r"splunkcloud\.com|fedsearch|/Users/(?!Shared|demo)\w+|\b(?:sh|idx)-i-[1-9a-f]"
+LEFTOVER = re.compile(r"splunkcloud\.com|fedsearch|/Users/(?!Shared|demo|S(?:h(?:a(?:r(?:ed?)?)?)?)?\u2026)\w+|\b(?:sh|idx)-i-[1-9a-f]"
                       r"|\.atlassian\.net|(?:@|%40)(?:gmail|splunk|cisco|outlook)\.com|\.n8n\.cloud")
 
 
@@ -93,4 +136,6 @@ def leftovers(text: str) -> list[str]:
     owner = _github_owner()
     if len(owner) >= 3 and owner in text:
         found.add(owner)
+    found.update(host for host in _stack_web_hosts() if host in text)
+    found.update(value for value in _claude_identity().values() if value in text)
     return sorted(found)
