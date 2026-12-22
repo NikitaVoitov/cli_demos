@@ -25,8 +25,9 @@ launcher in ~/bin that fixes the flags every take runs with (recorder/clients/co
 
 CAPTURE_CLIENT=claude-code builds it for Claude Code: ~/.claude/ (settings, skills, the Splunk MCP config), the
 trusted workspace with a CLAUDE.md that imports AGENTS.md, and a `claude` launcher in ~/bin
-(recorder/clients/claude-code/claude.tmpl). It signs in through the shared login keychain; never log in inside the
-capture HOME (it would replace the real home's login).
+(recorder/clients/claude-code/claude.tmpl). It signs in with CLAUDE_CODE_OAUTH_TOKEN from .env (`claude setup-token`)
+when that is set, else through the shared login keychain; never log in inside the capture HOME (it would replace the
+real home's login). recording.viewMode (CAPTURE_CLAUDE_VIEW) sets Claude Code's tool-call view.
 """
 
 import json
@@ -172,11 +173,12 @@ def setup(model: str = "") -> None:
     # Jira is opt-in per demo (`ce01_capture.py jira`); a plain setup leaves no trace of it.
     for name in (*JIRA_SHIMS, *NOTEBOOK_SHIMS, *N8N_SHIMS, *OUTLOOK_SHIMS, "copilot", "claude"):
         (h / "bin" / name).unlink(missing_ok=True)
-    # Claude Code's skills and CLAUDE.md belong to a claude-code take only; the capture home is shared, and another
-    # client's setup must not leave them behind (claude_setup writes both again).
+    # Claude Code's skills, CLAUDE.md, sign-in token, and native-install link belong to a claude-code take only; the
+    # capture home is shared, and another client's setup must not leave them behind (claude_setup writes them again).
     shutil.rmtree(h / ".claude/skills", ignore_errors=True)
     (h / "payments/CLAUDE.md").unlink(missing_ok=True)
-    for name in ("jpterm-gates", "hunt.env", "n8n-contain.env"):
+    (h / ".local/bin/claude").unlink(missing_ok=True)
+    for name in ("jpterm-gates", "hunt.env", "n8n-contain.env", "claude-code.env"):
         (h / ".config" / name).unlink(missing_ok=True)
     render(CLIENT / "mcp.json.tmpl", h / ".cursor/mcp.json")
     render(CLIENT / "splunk-mcp.tmpl", h / "bin/splunk-mcp")
@@ -517,8 +519,9 @@ def main() -> None:
     elif cmd == "notebook":
         notebook([c for c in (sys.argv[2] if len(sys.argv) > 2 else "").split(",") if c])
     elif cmd == "login" and CLIENT_NAME == "claude-code":
-        sys.exit("Claude Code signs in through the shared login keychain; log in once in your real home (claude) and do "
-                 "not log in inside the capture HOME, which would replace that login.")
+        sys.exit("Claude Code signs in with CLAUDE_CODE_OAUTH_TOKEN in .env (run `claude setup-token` with the subscription "
+                 "account, then rerun setup), or else through the shared login keychain: log in once in your real home "
+                 "(claude). Do not log in inside the capture HOME, which would replace that login.")
     elif cmd == "login":
         # The real copilot binary, not the capture home's launcher, which puts its flags before the subcommand.
         login = [shutil.which("copilot", path=TOOL_PATH) or "copilot", "login"] if CLIENT_NAME == "copilot-cli" \

@@ -89,13 +89,26 @@ Setup sheets: `scenarios/so-08-phishing-containment/fixtures/LAUNCHPAD_SETUP.md`
 
 ### Recording with Claude Code
 
-`client: { name: claude-code, label: Claude Code }`, and the launch beat is `{ run: claude, waitFor: "bypass permissions on" }`.
+`client: { name: claude-code, label: Claude Code }`, and the launch beat is `{ run: claude, waitFor: "shift\\+tab to cycle" }`.
 Fixtures, hints, gates, post, and narration are the same as for the other clients. Setup and checks: README, "Recording
 with Claude Code". The adapter is `pipeline/clients/claude_code.py`; `python3 tests/test_claude_code_adapter.py` tests it.
 
-- **The capture home** gets `~/.claude/` (`settings.json` with bypass mode and the Splunk MCP write tools and `AskUserQuestion` denied (rules in settings only: `--disallowedTools` is variadic, so the launcher doesn't repeat them), `mcp.json`,
-  skills), `payments/CLAUDE.md` containing `@AGENTS.md` (hints reach it through that import), and a `claude` launcher with
-  `--strict-mcp-config`. It signs in through the shared login keychain: never log in inside the capture home.
+- **The capture home** gets `~/.claude/` (`settings.json` with an allow list, and the Splunk MCP write tools, `AskUserQuestion`,
+  subagents, and web tools denied (rules in settings only: `--disallowedTools` is variadic, so the launcher doesn't repeat
+  them), `mcp.json`, skills), `payments/CLAUDE.md` containing `@AGENTS.md` (hints reach it through that import), and a
+  `claude` launcher with `--strict-mcp-config` and `--permission-mode dontAsk`: a tool outside the allow list is refused
+  without a prompt. Another client's setup removes all of it.
+- **Splunk MCP over HTTP, loaded up front.** `mcp.json` points at the stack's MCP endpoint directly (`alwaysLoad`), not the
+  `mcp-remote` bridge, which spends 15–20 s on OAuth discovery so the first prompt can race it ("MCP Wait For Servers"). The
+  launcher sets `ENABLE_TOOL_SEARCH=false` (otherwise several `ToolSearch` turns come before the first Splunk call) and long
+  MCP and Bash timeouts.
+- **Sign-in:** `CLAUDE_CODE_OAUTH_TOKEN` in `.env` (a long-lived token from `claude setup-token` with the subscription
+  account) is copied to the capture home, and the header then reads "Claude API" with no account on screen. Without it,
+  Claude Code uses the shared login keychain: never log in inside the capture home. A native install also gets
+  `~/.local/bin/claude` linked in the capture home, or it warns on screen that the command is missing.
+- **`recording.viewMode: verbose`** shows each tool call with its SPL or command and its output, where the default folds a run
+  of calls into "Ran N shell commands". Use it when the narration explains the searches (SO-12), and have the hints ask the
+  agent to shape output in SPL, since results print in full.
 - **The log** is `~/.claude/projects/<workspace>/<id>.jsonl`; the capture copies it to `session/session.jsonl`. Tool results
   are complete even where the TUI folded them.
 - **Transcript times come from the log's timestamps, not the screen.** Claude Code folds a run of tool calls into "Ran N
@@ -103,13 +116,12 @@ with Claude Code". The adapter is `pipeline/clients/claude_code.py`; `python3 te
   `pipeline.transcript` maps each log entry through it (`LOG_CLOCK`). Run post before transcript. Commands typed after a `leave` beat are not in the log, so they are found on the cast, searching forward from the last logged event.
 - **The `require: gate` check reads the log,** not the cast: the refusal is folded on screen and the agent's wording varies.
   Set `gateEvidence` to text the wrapper prints (`requires confirmation`), not to anything the agent might say.
-- **A `!` shell-mode command starts an agent turn.** The agent answers it (`SHELL_STARTS_TURN`), so the shell beat waits that
-  turn out. Expect a short agent comment after a health check, and write narration for it.
+- **A `!` shell-mode command can start an agent turn.** On 2.1.349 the agent answers it (`SHELL_STARTS_TURN`), so the shell
+  beat waits that turn out; expect a short agent comment after a health check, and write narration for it. 2.1.183 doesn't
+  answer, and the wait passes at once.
 - **Quit with `/exit`.** Two Ctrl+C presses 0.8 s apart did not quit; the adapter's `QUIT` is `/exit` plus Enter.
-- **Driver strings:** ready is `bypass permissions on` in the footer, and ` · esc to interrupt` is added only while a turn
-  runs. `? for shortcuts` never appears in bypass mode.
-- **The Splunk MCP bridge runs `npx`,** so the capture `PATH` needs Homebrew's bin directory; a probe without it reports
-  `CONNECTION_CLOSED`.
+- **Driver strings:** ready is `shift+tab to cycle` in the footer (after the mode, "don't ask on"), and ` · esc to interrupt`
+  is added only while a turn runs.
 - **Name the client in the architecture diagram:** `flow: { agent: "Claude Code" }` in `content.yaml`; the default diagram says
   "Cursor CLI" otherwise.
 - **Look at a take in the hub without publishing it:** a spike scenario under `.captures/spikes/<id>/` (scenario.yaml,

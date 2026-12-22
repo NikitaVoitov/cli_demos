@@ -1,8 +1,10 @@
 {
   "mcpServers": {
     "splunk": {
-      "command": "__HOME__/bin/splunk-mcp",
-      "args": []
+      "type": "http",
+      "url": "https://__SPLUNK_WEB_HOST__/en-US/splunkd/__raw/services/mcp",
+      "headers": { "Authorization": "${SPLUNK_MCP_AUTH}" },
+      "alwaysLoad": true
     }
   }
 }

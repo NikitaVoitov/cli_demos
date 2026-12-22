@@ -1,0 +1,32 @@
+---
+title: Fraud KPI spike to account takeover
+---
+sequenceDiagram
+    accTitle: Agentic fraud investigation workflow
+    accDescr: An analyst asks Claude Code about a fraud KPI alert. Claude Code investigates through Splunk MCP and finds account takeover. It builds a dashboard, and the deploy waits for the analyst's approval.
+    autonumber
+
+    actor Analyst as Fraud analyst
+    participant Claude@{ "type": "control" } as Claude Code
+    participant MCP@{ "type": "boundary" } as Splunk MCP
+    participant Splunk@{ "type": "database" } as Splunk Cloud
+
+    rect rgba(80, 140, 255, 0.08)
+        Note over Analyst,Splunk: Investigate
+        Analyst->>+Claude: Is the alert real? Who is behind it?
+        Claude->>MCP: Searches and DensityFunction
+        MCP->>Splunk: Fraud, identity, network data
+        Splunk-->>Claude: Outlier days, six accounts, shared proxies
+        Claude-->>Analyst: Coordinated account takeover
+    end
+
+    rect rgba(240, 0, 140, 0.08)
+        Note over Analyst,Splunk: Build and approve
+        Analyst->>Claude: Build a dashboard
+        critical Deploy needs approval
+            Claude-->>Analyst: Deploy it?
+            Analyst->>Claude: Approved
+        end
+        Claude->>Splunk: splunkctl dashboard add
+        Claude-->>-Analyst: Dashboard deployed
+    end

@@ -1,11 +1,26 @@
 #!/bin/bash
 # Claude Code in the capture home. Every take starts it with the same flags:
-#   --mcp-config ~/.claude/mcp.json --strict-mcp-config  only the Splunk MCP bridge; no user or project MCP servers
-#   --permission-mode bypassPermissions                  no approval prompt stalls a take; the story's approvals are
-#                                                        the gated wrappers' CONFIRMATION_REQUIRED
-# The denied tools (the Splunk MCP write tools, AskUserQuestion) are rules in ~/.claude/settings.json "permissions.deny",
-# which win over bypass mode. They are not repeated here: --disallowedTools takes a variable number of values, so a prompt
-# passed to this launcher could be read as one more rule name.
-# The capture HOME holds ~/.claude/settings.json (no tips, no auto-update) and the trusted workspace.
-export DISABLE_AUTOUPDATER=1 DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1 CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1
-exec "__CLAUDE_BIN__" --mcp-config "$HOME/.claude/mcp.json" --strict-mcp-config --permission-mode bypassPermissions "$@"
+#   --mcp-config ~/.claude/mcp.json --strict-mcp-config   only the Splunk MCP Server, nothing from other configs;
+#                                                         it connects over HTTP directly (the stdio bridge spends
+#                                                         ~15 s on OAuth discovery, so the first prompt would race
+#                                                         it) with SPLUNK_MCP_AUTH from ~/.config/splunk-mcp.env
+#   --permission-mode dontAsk                             tools outside settings.json's allow list are refused
+#                                                         without a prompt (a prompt would swallow the next typed
+#                                                         prompt); the story's approvals are the gated wrappers'
+#                                                         CONFIRMATION_REQUIRED
+# The denied tools (the Splunk MCP write tools, AskUserQuestion, subagents, web tools) are rules in
+# ~/.claude/settings.json "permissions.deny". They are not repeated here: --disallowedTools takes a variable number of
+# values, so a prompt passed to this launcher could be read as one more rule name.
+# Sign-in is the long-lived subscription token from `claude setup-token` (CLAUDE_CODE_OAUTH_TOKEN in the repo's
+# .env), copied to ~/.config/claude-code.env. Without it the file is empty and Claude Code uses the login keychain.
+set -a
+. "$HOME/.config/claude-code.env"
+. "$HOME/.config/splunk-mcp.env"
+set +a
+export DISABLE_AUTOUPDATER=1 DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+export CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1
+# MCP tools load up front instead of through ToolSearch, which costs several turns before the first Splunk call.
+export ENABLE_TOOL_SEARCH=false
+# Splunk searches can run for minutes; the defaults would cut off MCP startup and long tool calls.
+export MCP_TIMEOUT=60000 MCP_TOOL_TIMEOUT=600000 BASH_DEFAULT_TIMEOUT_MS=600000 BASH_MAX_TIMEOUT_MS=600000
+exec "__CLAUDE_BIN__" --mcp-config "$HOME/.claude/mcp.json" --strict-mcp-config --permission-mode dontAsk "$@"

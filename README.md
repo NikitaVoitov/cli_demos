@@ -225,14 +225,18 @@ A scenario with `client: { name: claude-code, label: Claude Code }` is recorded 
 `CLAUDE.md` that imports `AGENTS.md` (Claude Code reads only `CLAUDE.md`, so the hints still reach it), and installs a
 `claude` launcher in the capture home's `bin/` with the flags every take uses
 ([recorder/clients/claude-code/claude.tmpl](recorder/clients/claude-code/claude.tmpl)): only the Splunk MCP server,
-bypass-permissions mode, and the MCP write tools and the `AskUserQuestion` form denied (`permissions.deny` in settings.json only).
+over HTTP and loaded up front; `dontAsk` permission mode with an allow list in settings.json; and the MCP write tools, the
+`AskUserQuestion` form, subagents, and web tools denied (`permissions.deny` in settings.json only).
+`recording.viewMode: verbose` in `scenario.yaml` shows every tool call on screen instead of folding them.
 
 ```sh
 CAPTURE_CLIENT=claude-code .captures/venv/bin/python scripts/ce01_capture.py setup
 ```
 
-There is no login step. The capture home shares your login keychain, so sign in once in your real home (`claude`) and
-**don't** sign in inside the capture home, which would replace that login. Check it with a headless run from the capture
+There is no login step. Run `claude setup-token` once with the account that has the Claude subscription and put the
+token in `.env` as `CLAUDE_CODE_OAUTH_TOKEN`; setup copies it into the capture home. Without it, the capture home shares
+your login keychain, so sign in once in your real home (`claude`) and **don't** sign in inside the capture home, which
+would replace that login. Check it with a headless run from the capture
 shell (`scripts/ce01_capture.py shell`): `claude -p "call the splunk MCP tool splunk_get_info"`. Pin the model with
 `recording.model` or `MODEL` (the spike used `claude-haiku-5-5`; published demos use `claude-sonnet-5-5`).
 

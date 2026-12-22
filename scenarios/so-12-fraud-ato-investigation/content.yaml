@@ -1,0 +1,35 @@
+# What visitors read. Editable without a new capture.
+title: Investigate a fraud KPI spike with Splunk MCP
+summary: >
+  A Suspicious Disbursement Activity Rate alert reaches the fraud team. Claude Code confirms the spike with the
+  Splunk AI Toolkit, traces it through fraud, identity, MFA, device, and network data with Splunk MCP to a small
+  cluster of taken-over accounts, and builds a Fraud Investigation dashboard that waits for your approval.
+taxonomy:
+  # Personas from docs/headless_use_case_matrix.md, using the hub's short names.
+  personas: [SOC Analyst, Analyst]
+  category: Security Operations
+  technologies: []
+  splunk: [Splunk MCP, Splunk AI Toolkit, Splunk Dashboard Studio, splunkctl, Splunk Cloud]
+chapters:
+  prompt: The alert
+  verify: Verify the KPI
+  accounts: Accounts and signals
+  verdict: Takeover or normal?
+  dashboard: Build the dashboard
+  approval: Approval
+  check: Dashboard check
+gate:
+  title: Waiting for your approval
+  body: Choose what happens next.
+  approve: Approve
+  decline: Decline
+  declinedTitle: No dashboard was created.
+  declinedBody: splunkctl never ran the deploy, so Splunk has no new dashboard.
+browser:
+  waiting: Waiting for the agent to deploy the dashboard
+  alt: >
+    Splunk Web showing the deployed Fraud Investigation dashboard with four panels: outlier days from 14 to 17
+    December, suspicious disbursement rate by channel, top accounts by high-risk disbursements, and takeover
+    signals on their logins.
+flow: { kind: fraud, mcp: "search, fit DensityFunction", agent: "Claude Code" }
+display: { hidden: false, featured: false, order: 75 }

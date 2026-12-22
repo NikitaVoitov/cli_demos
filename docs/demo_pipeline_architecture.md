@@ -482,9 +482,12 @@ unchanged except where its log and TUI differ; all of this was observed on a spi
    in the log instead of the cast for `require: gate`.
 4. **Adapter hooks in the driver.** `SHELL_STARTS_TURN` (the agent answers a `!` command, so wait it out) and `QUIT` (the keys that quit;
    the default is two Ctrl+C presses) are optional adapter attributes read by `beat_commands`.
-5. **Capture home.** `ce01_capture.py setup` with `CAPTURE_CLIENT=claude-code` calls `scripts/claude_setup.py`, which writes `~/.claude/settings.json` (bypass mode, MCP write
-   tools and the `AskUserQuestion` form denied), pins onboarding, trust, and the auto-mode nudge in `~/.claude.json`, writes `payments/CLAUDE.md` (`@AGENTS.md`), copies
-   the skills, and installs the `claude` launcher with `--strict-mcp-config`. Auth is the shared login keychain.
+5. **Capture home.** `ce01_capture.py setup` with `CAPTURE_CLIENT=claude-code` calls `scripts/claude_setup.py`, which writes `~/.claude/settings.json` (an allow list for the
+   launcher's `dontAsk` mode; MCP write tools, the `AskUserQuestion` form, subagents, and web tools denied; `viewMode` from `recording.viewMode`), pins onboarding,
+   trust, and the auto-mode nudge in `~/.claude.json`, writes `payments/CLAUDE.md` (`@AGENTS.md`), copies the skills, and installs the `claude` launcher with
+   `--strict-mcp-config`. Splunk MCP is reached over HTTP directly with `alwaysLoad` and `ENABLE_TOOL_SEARCH=false`, so the first prompt doesn't race the
+   `mcp-remote` bridge's OAuth discovery. Auth is `CLAUDE_CODE_OAUTH_TOKEN` from `.env` (`claude setup-token`) when set, else the shared login keychain.
+6. **Verbose view (SO-12).** With `viewMode: verbose` every call and its output stay on screen; timing still comes from the log, so nothing else changes.
 
 The sanitizer also learned two things from Sonnet takes: Claude Code truncates long paths to `/Users/S…` (not a home directory), and `playwright-cli` URLs carry the stack's web host, which `pipeline.sanitize` now replaces from each stack's `web_base`.
 

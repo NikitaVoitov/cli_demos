@@ -22,6 +22,9 @@ Before the beats: fixture setup commands, a fresh Splunk Web login, and the capt
   integrations: [notebook]    the gated jpterm and euporie-preview; `notebook.gated` lists the held cell IDs
   integrations: [github]      the gated gh (merge held for approval), git, sigma-cli, and contentctl for the demo repo
   fixtures.stage: [commands]  run after the workspace is cleaned and the hints are written, to put files in it
+  vars: { NAME: <command> }   run before a take; each output replaces __NAME__ in the hints and in typed beats
+  viewMode: verbose           Claude Code only: show each tool call with its arguments and output instead of folding
+                              a run of calls into "Ran N shell commands"
   keep: [file, ...]           workspace files to copy into the take (<take>/workspace/) when it ends, such as an
                               executed notebook; pipeline.post publishes them to artifacts/
 After them: the client's session store is copied into the take, which is what the transcript is built from.
@@ -134,6 +137,8 @@ def prepare(recording: dict, home: Path, client: str = "cursor-cli") -> dict[str
         os.environ.pop("CAPTURE_STACK", None)
     # Splunk Agent Skills the recorded client loads, on top of the default one (setup installs them).
     os.environ["CAPTURE_SKILLS"] = ",".join(recording.get("skills", []))
+    # Claude Code's tool-call view (scripts/claude_setup.py); unset keeps its default, folded view.
+    os.environ["CAPTURE_CLAUDE_VIEW"] = recording.get("viewMode", "")
     for command in recording.get("fixtures", {}).get("setup", []):
         subprocess.run(command, shell=True, check=True, cwd=ROOT)
     # Per-take values, such as a case ID no earlier take used: each command prints one value for __NAME__ in hints.
@@ -172,8 +177,8 @@ def prepare(recording: dict, home: Path, client: str = "cursor-cli") -> dict[str
         raise SystemExit("capture home has no copilot launcher; setup did not run for copilot-cli")
     elif client == "claude-code":
         settings = json.loads((home / ".claude/settings.json").read_text()) if (home / ".claude/settings.json").exists() else {}
-        if not (home / "bin/claude").exists() or settings.get("permissions", {}).get("defaultMode") != "bypassPermissions":
-            raise SystemExit("capture home has no claude launcher in bypass mode; setup did not run for claude-code")
+        if not (home / "bin/claude").exists() or not settings.get("permissions", {}).get("allow"):
+            raise SystemExit("capture home has no claude launcher with an allow list; setup did not run for claude-code")
     hints = [HINTS / f"{name}.md" for name in recording.get("hints", [])]
     missing = [str(h) for h in hints if not h.exists()]
     if missing:
@@ -204,9 +209,16 @@ def record(scenario_dir: Path, take: str) -> None:
     adapter = CLIENTS[client]
     run = ROOT / ".captures" / scenario["id"] / take
     model = os.environ.get("MODEL", recording.get("model", ""))
-    prompt = next(b["prompt"] for b in recording["beats"] if "prompt" in b)
 
     values = prepare(recording, home, client)
+    # Per-take values go into the typed beats too, such as a date the seeded story moves with.
+    beats = json.loads(json.dumps(recording["beats"]))
+    for beat in beats:
+        for key in ("prompt", "shell", "run"):
+            for name, value in values.items():
+                if isinstance(beat.get(key), str):
+                    beat[key] = beat[key].replace(f"__{name}__", value)
+    prompt = next(b["prompt"] for b in beats if "prompt" in b)
     run.mkdir(parents=True, exist_ok=True)
     if values:
         (run / "vars.json").write_text(json.dumps(values, indent=2) + "\n")
@@ -223,7 +235,7 @@ def record(scenario_dir: Path, take: str) -> None:
         send(run, {"wait": "payments \\$", "timeout": 20})
         send(run, {"sleep": 1.2})
         running = True
-        for beat in recording["beats"]:
+        for beat in beats:
             for cmd in beat_commands(beat, model, adapter, running):
                 send(run, cmd)
             running = running and not beat.get("leave")

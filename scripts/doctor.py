@@ -56,7 +56,8 @@ def main() -> int:
     tool("asciinema", "brew install asciinema   (3.x)", capture)
     tool("agent", "curl https://cursor.com/install -fsS | bash, then: agent login   (Cursor CLI)", capture)
     tool("copilot", "brew install --cask copilot-cli   (only for client.name: copilot-cli demos, e.g. SO-03)", False)
-    tool("claude", "https://docs.claude.com/en/docs/claude-code/setup   (only for client.name: claude-code demos)", False)
+    tool("claude", "curl -fsSL https://claude.ai/install.sh | bash, then claude setup-token into .env as "
+                   "CLAUDE_CODE_OAUTH_TOKEN   (only for client.name: claude-code demos, e.g. SO-12)", False)
     tool("splunkctl", "download a release from https://github.com/splunk/splunkctl/releases into /usr/local/bin", capture)
     tool("playwright-cli", "npm install -g @playwright/cli@latest", capture)
     report((HOME / ".agents/skills/playwright-cli/SKILL.md").exists(), "playwright-cli skill",
