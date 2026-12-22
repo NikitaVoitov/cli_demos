@@ -17,9 +17,9 @@ from pathlib import Path
 
 from . import Event
 
-# How the TUI shows the client is working (for the capture driver). Seen in a real session: the footer reads
-# "bypass permissions on (shift+tab to cycle)" and adds " · esc to interrupt" only while a turn runs. The launch beat's
-# `waitFor` is that footer text (scenario.yaml); "? for shortcuts" never appears in bypass mode.
+# How the TUI shows the client is working (for the capture driver). Seen in a real session: the footer names the
+# permission mode ("don't ask on", the launcher's dontAsk) with "(shift+tab to cycle)", and adds " · esc to interrupt"
+# only while a turn runs. The launch beat's `waitFor` is that footer text (scenario.yaml).
 TURN_STARTED = "esc to interrupt"
 SCREEN_CLOCK = False   # times come from the log instead (LOG_CLOCK)
 # Claude Code folds a run of tool calls into "Ran N shell commands", so most entries' text is never on screen to be

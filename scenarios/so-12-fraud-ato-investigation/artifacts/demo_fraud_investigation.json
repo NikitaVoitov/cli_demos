@@ -1,0 +1,76 @@
+{
+  "title": "demo_fraud_investigation",
+  "description": "Suspicious disbursement activity: outlier days, channel rates, top accounts and takeover signals",
+  "dataSources": {
+    "ds_outliers": {
+      "type": "ds.search",
+      "name": "Outlier days",
+      "options": {
+        "query": "index=fraud_kpi sourcetype=\"fraud:kpi:disbursement_rate\" | stats sum(risk_linked_disbursement_events) as risk, sum(total_disbursement_events) as total by date | eval rate = round(risk / total * 100, 2) | sort 0 date | fit DensityFunction rate | where 'IsOutlier(rate)' = 1 | table date rate",
+        "queryParameters": { "earliest": "-90d", "latest": "now" }
+      }
+    },
+    "ds_channel": {
+      "type": "ds.search",
+      "name": "Rate by channel",
+      "options": {
+        "query": "index=fraud_kpi sourcetype=\"fraud:kpi:disbursement_rate\" | eval rate = round(risk_linked_disbursement_events / total_disbursement_events * 100, 2) | chart max(rate) over date by channel | sort 0 date",
+        "queryParameters": { "earliest": "-10d@d", "latest": "now" }
+      }
+    },
+    "ds_accounts": {
+      "type": "ds.search",
+      "name": "Top accounts",
+      "options": {
+        "query": "index=fraud_ops sourcetype=\"fraud:disbursement\" | eval high = if(risk_severity = \"high\", 1, 0), chg = if(payout_change_within_24h = \"true\", 1, 0) | stats count as disb, sum(high) as high, sum(chg) as payout_chg, sum(amount) as amount, values(cluster_id) as cluster by account_id | sort 0 - high, - payout_chg | head 8",
+        "queryParameters": { "earliest": "2026-12-14T00:00:00", "latest": "now" }
+      }
+    },
+    "ds_signals": {
+      "type": "ds.search",
+      "name": "Takeover signals",
+      "options": {
+        "query": "index=fraud_sec account_id IN (\"ACC-2001\", \"ACC-2004\", \"ACC-2002\", \"ACC-2006\", \"ACC-2005\", \"ACC-2003\") | eval newip = if(is_new_ip_for_user = \"true\", 1, 0), newua = if(is_new_user_agent_for_user = \"true\", 1, 0), lang = if(language_mismatch_flag = \"true\", 1, 0), vel = if(geo_velocity_flag = \"true\", 1, 0), shared = if(shared_infrastructure_flag = \"true\", 1, 0), abn = if(reason = \"abnormal_approval_timing\", 1, 0), unk = if(device_posture = \"unknown\", 1, 0) | stats count(eval(sourcetype = \"fraud:auth\")) as logins, sum(newip) as new_ip, sum(newua) as new_ua, sum(lang) as lang_mis, sum(vel) as geo_vel, sum(shared) as shared_infra, avg(risk_score) as risk, max(push_attempts) as max_push, sum(abn) as abn_mfa, sum(unk) as unk_device by account_id | eval risk = round(risk, 1) | sort 0 account_id",
+        "queryParameters": { "earliest": "2026-12-14T00:00:00", "latest": "now" }
+      }
+    }
+  },
+  "visualizations": {
+    "viz_outliers": {
+      "type": "splunk.column",
+      "title": "Outlier days: daily suspicious disbursement rate (%)",
+      "dataSources": { "primary": "ds_outliers" },
+      "options": {
+        "legendDisplay": "off"
+      }
+    },
+    "viz_channel": {
+      "type": "splunk.line",
+      "title": "Rate by channel, last 10 days (%)",
+      "dataSources": { "primary": "ds_channel" },
+      "options": {
+        "legendDisplay": "bottom"
+      }
+    },
+    "viz_accounts": {
+      "type": "splunk.table",
+      "title": "Top accounts by high-risk disbursements",
+      "dataSources": { "primary": "ds_accounts" }
+    },
+    "viz_signals": {
+      "type": "splunk.table",
+      "title": "Takeover signals on top accounts' logins",
+      "dataSources": { "primary": "ds_signals" }
+    }
+  },
+  "layout": {
+    "type": "grid",
+    "options": { "width": 1440, "height": 800 },
+    "structure": [
+      { "item": "viz_outliers", "type": "block", "position": { "x": 0, "y": 0, "w": 720, "h": 300 } },
+      { "item": "viz_channel", "type": "block", "position": { "x": 720, "y": 0, "w": 720, "h": 300 } },
+      { "item": "viz_accounts", "type": "block", "position": { "x": 0, "y": 300, "w": 720, "h": 360 } },
+      { "item": "viz_signals", "type": "block", "position": { "x": 720, "y": 300, "w": 720, "h": 360 } }
+    ]
+  }
+}

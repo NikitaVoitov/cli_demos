@@ -1,0 +1,231 @@
+{
+  "placeholder": false,
+  "source": "claude-code session log",
+  "chapters": [
+    {
+      "id": "prompt",
+      "entries": [],
+      "summary": "Your prompt"
+    },
+    {
+      "id": "verify",
+      "entries": [
+        {
+          "kind": "user",
+          "t": 27.1,
+          "text": "For this investigation, search only the fraud_* indexes. The fraud team received a Suspicious Disbursement Activity Rate alert on December 14. Explore fraud_kpi to verify it: the daily rate over the last 90 days, with the AI Toolkit's DensityFunction flagging outlier days, then the rate by channel for the last 10 days."
+        },
+        {
+          "kind": "agent",
+          "t": 28.1,
+          "text": "I'll start with the outlier check on the daily overall rate for the last 90 days."
+        },
+        {
+          "kind": "mcp",
+          "t": 28.1,
+          "tool": "splunk_run_query",
+          "args": {
+            "query": "index=fraud_kpi sourcetype=\"fraud:kpi:disbursement_rate\" | stats sum(risk_linked_disbursement_events) as risk, sum(total_disbursement_events) as total by date | eval rate = round(risk / total * 100, 2) | sort 0 date | fit DensityFunction rate | where 'IsOutlier(rate)' = 1 | table date risk total rate",
+            "earliest_time": "-90d",
+            "latest_time": "now",
+            "row_limit": 20
+          },
+          "result": "4 rows\n{\"date\": \"2026-12-14\", \"risk\": \"89\", \"total\": \"2074\", \"rate\": \"4.29\"}\n{\"date\": \"2026-12-15\", \"risk\": \"97\", \"total\": \"2087\", \"rate\": \"4.65\"}\n{\"date\": \"2026-12-16\", \"risk\": \"103\", \"total\": \"2105\", \"rate\": \"4.89\"}\n{\"date\": \"2026-12-17\", \"risk\": \"116\", \"total\": \"2120\", \"rate\": \"5.47\"}"
+        },
+        {
+          "kind": "agent",
+          "t": 40.4,
+          "text": "The outlier check flags four days. Next is the channel split for the last 10 days."
+        },
+        {
+          "kind": "mcp",
+          "t": 40.4,
+          "tool": "splunk_run_query",
+          "args": {
+            "query": "index=fraud_kpi sourcetype=\"fraud:kpi:disbursement_rate\" | eval rate = round(risk_linked_disbursement_events / total_disbursement_events * 100, 2) | chart max(rate) over date by channel | sort 0 date",
+            "earliest_time": "-10d@d",
+            "latest_time": "now",
+            "row_limit": 15
+          },
+          "result": "8 rows\n{\"date\": \"2026-12-10\", \"call_center\": \"1.33\", \"mobile_app\": \"1.98\", \"partner_services\": \"1.13\", \"web_portal\": \"3.36\"}\n{\"date\": \"2026-12-11\", \"call_center\": \"1.25\", \"mobile_app\": \"2.48\", \"partner_services\": \"1.65\", \"web_portal\": \"3.28\"}\n{\"date\": \"2026-12-12\", \"call_center\": \"1.12\", \"mobile_app\": \"2.19\", \"partner_services\": \"1.57\", \"web_portal\": \"3.68\"}\n{\"date\": \"2026-12-13\", \"call_center\": \"1.11\", \"mobile_app\": \"2.57\", \"partner_services\": \"1.52\", \"web_portal\": \"3.37\"}\n{\"date\": \"2026-12-14\", \"call_center\": \"1.32\", \"mobile_app\": \"2.84\", \"partner_services\": \"2.21\", \"web_portal\": \"6.17\"}\n{\"date\": \"2026-12-15\", \"call_center\": \"1.54\", \"mobile_app\": \"3.04\", \"partner_services\": \"1.72\", \"web_portal\": \"6.76\"}\n{\"date\": \"2026-12-16\", \"call_center\": \"1.17\", \"mobile_app\": \"3.37\", \"partner_services\": \"1.44\", \"web_portal\": \"7.41\"}\n{\"date\": \"2026-12-17\", \"call_center\": \"1.32\", \"mobile_app\": \"3.85\", \"partner_services\": \"1.50\", \"web_portal\": \"8.08\"}"
+        },
+        {
+          "kind": "agent",
+          "t": 44.8,
+          "text": "The alert is real. DensityFunction flags four outlier days in the last 90 days, Dec 14 to 17, and the rate climbs each day. No other day in the window is flagged. The web portal drives it. Data ends Dec 17.\n\n**Daily rate, outlier days only (%)**\n\n| Date | Risk-linked | Total | Rate |\n|---|---|---|---|\n| 12-14 | 89 | 2074 | 4.29 |\n| 12-15 | 97 | 2087 | 4.65 |\n| 12-16 | 103 | 2105 | 4.89 |\n| 12-17 | 116 | 2120 | 5.47 |\n\n**Rate by channel (%)**\n\n| Date | web_portal | mobile_app | partner | call_ctr |\n|---|---|---|---|---|\n| 12-13 | 3.37 | 2.57 | 1.52 | 1.11 |\n| 12-14 | 6.17 | 2.84 | 2.21 | 1.32 |\n| 12-15 | 6.76 | 3.04 | 1.72 | 1.54 |\n| 12-16 | 7.41 | 3.37 | 1.44 | 1.17 |\n| 12-17 | 8.08 | 3.85 | 1.50 | 1.32 |\n\n- **Web portal:** it jumped from about 3.4% to 6.17% on Dec 14 and has risen every day since, reaching 8.08%.\n- **Mobile app:** it is rising more slowly, from 2.57% to 3.85%.\n- **Call center and partner services:** both stay roughly flat."
+        }
+      ],
+      "summary": "2 MCP calls"
+    },
+    {
+      "id": "accounts",
+      "entries": [
+        {
+          "kind": "user",
+          "t": 61.2,
+          "text": "Which accounts are contributing most to the spike, and what signals make their disbursements suspicious?"
+        },
+        {
+          "kind": "agent",
+          "t": 62.3,
+          "text": "I'll rank accounts by risky disbursement activity since Dec 14."
+        },
+        {
+          "kind": "mcp",
+          "t": 62.3,
+          "tool": "splunk_run_query",
+          "args": {
+            "query": "index=fraud_ops sourcetype=\"fraud:disbursement\" | eval high = if(risk_severity = \"high\", 1, 0), chg = if(payout_change_within_24h = \"true\", 1, 0) | stats count as disb, sum(high) as high, sum(chg) as payout_chg, sum(amount) as amount, dc(session_id) as sessions, dc(ip_address) as ips, values(cluster_id) as cluster, values(channel) as channel, values(servicing_user_id) as svc_user by account_id | sort 0 - high, - payout_chg | head 8",
+            "earliest_time": "2026-12-14T00:00:00",
+            "latest_time": "now",
+            "row_limit": 10
+          },
+          "result": "8 rows\n{\"account_id\": \"ACC-2001\", \"disb\": \"62\", \"high\": \"36\", \"payout_chg\": \"18\", \"amount\": \"132388.52\", \"sessions\": \"62\", \"ips\": \"3\", \"cluster\": \"shared_proxy_a\", \"channel\": [\"call_center\", \"mobile_app\", \"partner_services\", \"web_portal\"], \"svc_user\": [\"USR-CLM-0101\", \"USR-CLM-0114\", \"null\"]}\n{\"account_id\": \"ACC-2004\", \"disb\": \"45\", \"high\": \"25\", \"payout_chg\": \"15\", \"amount\": \"82891.25\", \"sessions\": \"45\", \"ips\": \"3\", \"cluster\": \"shared_proxy_a\", \"channel\": [\"call_center\", \"mobile_app\", \"partner_services\", \"web_portal\"], \"svc_user\": [\"USR-CLM-0101\", \"USR-CLM-0114\", \"null\"]}\n{\"account_id\": \"ACC-2002\", \"disb\": \"50\", \"high\": \"23\", \"payout_chg\": \"14\", \"amount\": \"102996.82\", \"sessions\": \"50\", \"ips\": \"3\", \"cluster\": \"shared_proxy_b\", \"channel\": [\"call_center\", \"mobile_app\", \"partner_services\", \"web_portal\"], \"svc_user\": [\"USR-CLM-0101\", \"USR-CLM-0114\", \"null\"]}\n{\"account_id\": \"ACC-2006\", \"disb\": \"36\", \"high\": \"20\", \"payout_chg\": \"14\", \"amount\": \"78127.59\", \"sessions\": \"36\", \"ips\": \"3\", \"cluster\": \"shared_proxy_c\", \"channel\": [\"call_center\", \"mobile_app\", \"partner_services\", \"web_portal\"], \"svc_user\": [\"USR-CLM-0101\", \"USR-CLM-0114\", \"null\"]}\n{\"account_id\": \"ACC-2005\", \"disb\": \"33\", \"high\": \"18\", \"payout_chg\": \"10\", \"amount\": \"75668.42\", \"sessions\": \"33\", \"ips\": \"3\", \"cluster\": \"shared_proxy_b\", \"channel\": [\"call_center\", \"mobile_app\", \"web_portal\"], \"svc_user\": [\"USR-CLM-0101\", \"USR-CLM-0114\", \"null\"]}\n{\"account_id\": \"ACC-2003\", \"disb\": \"35\", \"high\": \"15\", \"payout_chg\": \"10\", \"amount\": \"71627.12\", \"sessions\": \"35\", \"ips\": \"3\", \"cluster\": \"shared_proxy_c\", \"channel\": [\"call_center\", \"mobile_app\", \"partner_services\", \"web_portal\"], \"svc_user\": [\"USR-CLM-0101\", \"USR-CLM-0114\", \"null\"]}\n{\"account_id\": \"ACC-2014\", \"disb\": \"24\", \"high\": \"14\", \"payout_chg\": \"7\", \"amount\": \"40389.96\", \"sessions\": \"24\", \"ips\": \"3\", \"cluster\": \"shared_proxy_b\", \"channel\": [\"call_center\", \"mobile_app\", \"web_portal\"], \"svc_user\": [\"USR-CLM-0101\", \"USR-CLM-0114\", \"null\"]}\n{\"account_id\": \"ACC-2010\", \"disb\": \"22\", \"high\": \"13\", \"payout_chg\": \"9\", \"amount\": \"35423.43\", \"sessions\": \"22\", \"ips\": \"3\", \"cluster\": \"shared_proxy_a\", \"channel\": [\"mobile_app\", \"web_portal\"], \"svc_user\": [\"USR-CLM-0101\", \"USR-CLM-0114\", \"null\"]}"
+        },
+        {
+          "kind": "agent",
+          "t": 67.8,
+          "text": "Now the login, MFA and device-posture signals for the top six accounts."
+        },
+        {
+          "kind": "mcp",
+          "t": 67.8,
+          "tool": "splunk_run_query",
+          "args": {
+            "query": "index=fraud_sec account_id IN (\"ACC-2001\", \"ACC-2004\", \"ACC-2002\", \"ACC-2006\", \"ACC-2005\", \"ACC-2003\") | eval newip = if(is_new_ip_for_user = \"true\", 1, 0), newua = if(is_new_user_agent_for_user = \"true\", 1, 0), lang = if(language_mismatch_flag = \"true\", 1, 0), vel = if(geo_velocity_flag = \"true\", 1, 0), shared = if(shared_infrastructure_flag = \"true\", 1, 0), abn = if(reason = \"abnormal_approval_timing\", 1, 0), unk = if(device_posture = \"unknown\", 1, 0) | stats count(eval(sourcetype = \"fraud:auth\")) as logins, sum(newip) as new_ip, sum(newua) as new_ua, sum(lang) as lang_mis, sum(vel) as geo_vel, sum(shared) as shared_infra, avg(risk_score) as risk, max(push_attempts) as max_push, sum(abn) as abn_mfa, sum(unk) as unk_device by account_id | eval risk = round(risk, 1) | sort 0 account_id",
+            "earliest_time": "2026-12-14T00:00:00",
+            "latest_time": "now",
+            "row_limit": 10
+          },
+          "result": "6 rows\n{\"account_id\": \"ACC-2001\", \"logins\": \"62\", \"new_ip\": \"52\", \"new_ua\": \"58\", \"lang_mis\": \"59\", \"geo_vel\": \"62\", \"shared_infra\": \"62\", \"risk\": \"64.5\", \"max_push\": \"3\", \"abn_mfa\": \"15\", \"unk_device\": \"11\"}\n{\"account_id\": \"ACC-2002\", \"logins\": \"50\", \"new_ip\": \"45\", \"new_ua\": \"47\", \"lang_mis\": \"48\", \"geo_vel\": \"50\", \"shared_infra\": \"50\", \"risk\": \"62.3\", \"max_push\": \"3\", \"abn_mfa\": \"8\", \"unk_device\": \"5\"}\n{\"account_id\": \"ACC-2003\", \"logins\": \"35\", \"new_ip\": \"30\", \"new_ua\": \"31\", \"lang_mis\": \"33\", \"geo_vel\": \"35\", \"shared_infra\": \"35\", \"risk\": \"61.7\", \"max_push\": \"3\", \"abn_mfa\": \"3\", \"unk_device\": \"5\"}\n{\"account_id\": \"ACC-2004\", \"logins\": \"45\", \"new_ip\": \"38\", \"new_ua\": \"42\", \"lang_mis\": \"44\", \"geo_vel\": \"45\", \"shared_infra\": \"45\", \"risk\": \"64.0\", \"max_push\": \"3\", \"abn_mfa\": \"6\", \"unk_device\": \"9\"}\n{\"account_id\": \"ACC-2005\", \"logins\": \"33\", \"new_ip\": \"27\", \"new_ua\": \"31\", \"lang_mis\": \"31\", \"geo_vel\": \"33\", \"shared_infra\": \"33\", \"risk\": \"63.8\", \"max_push\": \"3\", \"abn_mfa\": \"8\", \"unk_device\": \"6\"}\n{\"account_id\": \"ACC-2006\", \"logins\": \"36\", \"new_ip\": \"32\", \"new_ua\": \"34\", \"lang_mis\": \"35\", \"geo_vel\": \"36\", \"shared_infra\": \"36\", \"risk\": \"64.0\", \"max_push\": \"3\", \"abn_mfa\": \"7\", \"unk_device\": \"7\"}"
+        },
+        {
+          "kind": "agent",
+          "t": 71.5,
+          "text": "Six accounts, ACC-2001 to ACC-2006, account for most of the spike. They behave alike: each logs in from shared proxy infrastructure and then makes payout changes and high-risk disbursements. The figures cover Dec 14 to 17.\n\n**Top accounts by disbursements**\n\n| Account | High-risk | Payout chg ≤24h | Amount | Cluster |\n|---|---|---|---|---|\n| ACC-2001 | 36 of 62 | 18 | $132k | shared_proxy_a |\n| ACC-2004 | 25 of 45 | 15 | $83k | shared_proxy_a |\n| ACC-2002 | 23 of 50 | 14 | $103k | shared_proxy_b |\n| ACC-2006 | 20 of 36 | 14 | $78k | shared_proxy_c |\n| ACC-2005 | 18 of 33 | 10 | $76k | shared_proxy_b |\n| ACC-2003 | 15 of 35 | 10 | $72k | shared_proxy_c |\n\n**Signals on their logins**\n\n| Account | Logins | New IP | Lang mismatch | Geo velocity | Shared infra | Abnormal MFA |\n|---|---|---|---|---|---|---|\n| ACC-2001 | 62 | 52 | 59 | 62 | 62 | 15 |\n| ACC-2002 | 50 | 45 | 48 | 50 | 50 | 8 |\n| ACC-2004 | 45 | 38 | 44 | 45 | 45 | 6 |\n| ACC-2006 | 36 | 32 | 35 | 36 | 36 | 7 |\n\n- **Shared infrastructure and geo velocity:** both flags are set on every login for all six accounts. The average risk score is about 62 to 65.\n- **New IP and language mismatch:** most logins come from an IP the account hasn't used before, and most have a language that differs from the account's baseline. New user agents follow the same pattern.\n- **Payout changes:** each account changed its payout details within 24 hours of a disbursement 10 to 18 times, and 40 to 58% of their disbursements are rated high risk.\n- **Servicing users:** all six accounts were handled by the same two servicing users, USR-CLM-0101 and USR-CLM-0114, and some disbursements have no servicing user.\n- **MFA and device:** MFA push attempts reach 3, and abnormal approval timing appears on 3 to 15 logins per account. Unknown device posture appears on 5 to 11 logins per account.\n\nI only listed the top 8 accounts by high-risk count, and the login signals for only the top 6. ACC-2014 and ACC-2010 follow the same pattern at a smaller scale, with 14 and 13 high-risk disbursements."
+        }
+      ],
+      "summary": "2 MCP calls"
+    },
+    {
+      "id": "verdict",
+      "entries": [
+        {
+          "kind": "user",
+          "t": 89.5,
+          "text": "Does this look like account takeover or normal business variation? What should the fraud team investigate first, and what evidence supports it?"
+        },
+        {
+          "kind": "agent",
+          "t": 90.5,
+          "text": "I'll make one more check: whether the network origin of these sessions matches each account's home city."
+        },
+        {
+          "kind": "mcp",
+          "t": 90.5,
+          "tool": "splunk_run_query",
+          "args": {
+            "query": "(index=fraud_net sourcetype=\"fraud:cisco:network:access\") OR (index=fraud_ops sourcetype=\"fraud:entity\" entity_type=\"customer_account\") account_id IN (\"ACC-2001\", \"ACC-2004\", \"ACC-2002\", \"ACC-2006\", \"ACC-2005\", \"ACC-2003\") | stats values(home_city) as home_city, values(baseline_language) as base_lang, dc(src_ip) as src_ips, values(src_city) as src_city, values(asn) as asn, values(cluster_id) as cluster by account_id | sort 0 account_id",
+            "earliest_time": "2026-12-14T00:00:00",
+            "latest_time": "now",
+            "row_limit": 10
+          },
+          "result": "6 rows\n{\"account_id\": \"ACC-2001\", \"home_city\": \"Chicago\", \"base_lang\": \"en-US\", \"src_ips\": \"3\", \"src_city\": \"Amsterdam\", \"asn\": \"AS65011\", \"cluster\": \"shared_proxy_a\"}\n{\"account_id\": \"ACC-2002\", \"home_city\": \"Columbus\", \"base_lang\": \"en-US\", \"src_ips\": \"3\", \"src_city\": \"Mexico City\", \"asn\": \"AS65027\", \"cluster\": \"shared_proxy_b\"}\n{\"account_id\": \"ACC-2003\", \"home_city\": \"Atlanta\", \"base_lang\": \"en-US\", \"src_ips\": \"3\", \"src_city\": \"Toronto\", \"asn\": \"AS65044\", \"cluster\": \"shared_proxy_c\"}\n{\"account_id\": \"ACC-2004\", \"home_city\": \"Phoenix\", \"base_lang\": \"en-US\", \"src_ips\": \"3\", \"src_city\": \"Amsterdam\", \"asn\": \"AS65011\", \"cluster\": \"shared_proxy_a\"}\n{\"account_id\": \"ACC-2005\", \"home_city\": \"Philadelphia\", \"base_lang\": \"en-US\", \"src_ips\": \"3\", \"src_city\": \"Mexico City\", \"asn\": \"AS65027\", \"cluster\": \"shared_proxy_b\"}\n{\"account_id\": \"ACC-2006\", \"home_city\": \"Nashville\", \"base_lang\": \"en-US\", \"src_ips\": \"3\", \"src_city\": \"Toronto\", \"asn\": \"AS65044\", \"cluster\": \"shared_proxy_c\"}"
+        },
+        {
+          "kind": "agent",
+          "t": 95.3,
+          "text": "**This looks like coordinated account takeover, not normal business variation.** Normal variation wouldn't put all six accounts behind three shared proxy clusters, each far from the customer's home city. The pattern also lines up with the channel spike, which sits in the web portal and mobile app.\n\n**Evidence**\n\n| Account | Home city | Seen from | Cluster / ASN |\n|---|---|---|---|\n| ACC-2001 | Chicago | Amsterdam | proxy_a / AS65011 |\n| ACC-2004 | Phoenix | Amsterdam | proxy_a / AS65011 |\n| ACC-2002 | Columbus | Mexico City | proxy_b / AS65027 |\n| ACC-2005 | Philadelphia | Mexico City | proxy_b / AS65027 |\n| ACC-2003 | Atlanta | Toronto | proxy_c / AS65044 |\n| ACC-2006 | Nashville | Toronto | proxy_c / AS65044 |\n\n- **Origin:** every account has a US home city and an en-US baseline language. Their sessions come from three foreign cities, two accounts per cluster, each with its own ASN.\n- **Login signals:** shared infrastructure and geo velocity are flagged on 100% of their logins. Most logins also show a new IP, a new user agent and a language mismatch. The mean risk score is about 62 to 65.\n- **Takeover sequence:** the logins are followed by payout-detail changes within 24 hours of a disbursement, 10 to 18 per account. 40 to 58% of their disbursements are rated high risk.\n- **MFA pressure:** pushes reach 3 attempts, and abnormal approval timing appears on 3 to 15 logins per account.\n- **Common handler:** two servicing users, USR-CLM-0101 and USR-CLM-0114, appear on all six accounts.\n\n**Investigate first**\n\n1. **Contain the six accounts.** Hold pending disbursements and reverse recent payout changes, starting with ACC-2001 ($132k since Dec 14) and ACC-2004. I did not total the amount at risk across all six.\n2. **Block or challenge the three proxy clusters.** Those are shared_proxy_a, b and c, ASNs AS65011, AS65027 and AS65044. Then look for other accounts on the same clusters. ACC-2010 and ACC-2014 are already on them.\n3. **Review USR-CLM-0101 and USR-CLM-0114.** An insider or compromised servicing credentials could explain who made the payout changes. This is the open question: I haven't checked whether those users also touch accounts outside this group.\n4. **Check the abnormal MFA approvals.** Look for MFA fatigue or a bypass, starting with ACC-2001's 15 abnormal approvals.\n\n**Caveats:** the data ends Dec 17, so I haven't seen the last three days. Shared proxies can be legitimate (corporate VPNs, for example), but a US account suddenly seen only from a foreign proxy, together with the payout changes, makes that unlikely here."
+        }
+      ],
+      "summary": "1 MCP call"
+    },
+    {
+      "id": "dashboard",
+      "entries": [
+        {
+          "kind": "user",
+          "t": 117.9,
+          "text": "Build a Dashboard Studio dashboard called demo_fraud_investigation in the search app that tracks these metrics: the daily rate with outliers, the rate by channel, the top accounts, and the takeover signals. Deploy it."
+        },
+        {
+          "kind": "skill",
+          "t": 119.1,
+          "name": "splunkctl"
+        },
+        {
+          "kind": "shell",
+          "t": 120.3,
+          "command": "splunkctl dashboard add --help; splunkctl dashboard add --describe",
+          "result": "Create a dashboard from a file or inline content\n\nUsage:\n  splunkctl dashboard add <name> [flags]\n\nExamples:\n  splunkctl dashboard add soc-overview --content '<dashboard><label>SOC Overview</label></dashboard>'\n  splunkctl dashboard add soc-overview --file dashboard.xml --app search\n\nFlags:\n      --app string       app context (e.g. search)\n      --content string   dashboard XML/JSON content (inline alternative to --file)\n      --file string      path to dashboard XML/JSON file\n  -h, --help             help for add\n      --name string      dashboard name (positional or --name)\n\nGlobal Flags:\n      --describe            Show available --param keys for this command (required and optional) then exit\n      --host string         Splunk REST endpoint (env: SPLUNKCTL_HOST)\n      --insecure            Skip TLS certificate verification\n  -o, --output string       Output format: json|table|text (default: table on TTY, json otherwise)\n      --param stringArray   Extra Splunk API parameter as key=value (repeatable, e.g. --param frozenTimePeriodInSecs=2592000)\n      --read-only           Block operations that can modify state\n      --timeout int         HTTP request timeout in seconds (default 30)\n      --token string        Splunk API bearer token (env: SPLUNKCTL_TOKEN)\n      --yes                 Skip write confirmation\n{\"error\":\"provide dashboard content via --content or --file\",\"code\":\"USAGE_ERROR\"}"
+        },
+        {
+          "kind": "file",
+          "t": 122.2,
+          "name": "demo_fraud_investigation.json",
+          "tag": "Dashboard Studio",
+          "artifact": "dashboard"
+        },
+        {
+          "kind": "file",
+          "t": 123.9,
+          "name": "demo_fraud_investigation.xml"
+        },
+        {
+          "kind": "agent",
+          "t": 124.8,
+          "text": "Both files are written. Per the write-safety rule, I'll run the deploy without `--yes` first to get the confirmation prompt."
+        },
+        {
+          "kind": "shell",
+          "t": 124.8,
+          "command": "splunkctl dashboard add demo_fraud_investigation --file demo_fraud_investigation.xml --app search",
+          "result": "{\"error\":\"write operation for \\\"splunkctl dashboard add\\\" requires confirmation; rerun with --yes after user approval\",\"code\":\"CONFIRMATION_REQUIRED\"}",
+          "blocked": true
+        },
+        {
+          "kind": "agent",
+          "t": 124.9,
+          "text": "The deploy stopped at `CONFIRMATION_REQUIRED`, as expected. I need your approval to run it.\n\n**Command to approve:**\n\n```\nsplunkctl dashboard add demo_fraud_investigation --file demo_fraud_investigation.xml --app search\n```\n\nThis creates one new Dashboard Studio dashboard, `demo_fraud_investigation`, in the `search` app. It has four panels:\n\n- **Outlier days:** the daily rate on the days DensityFunction flags as outliers.\n- **Rate by channel:** the last 10 days.\n- **Top accounts:** ranked by high-risk disbursements.\n- **Takeover signals:** the login, MFA and device signals for the six top accounts.\n\nIf you approve, I'll rerun exactly that command with `--yes`."
+        }
+      ],
+      "summary": "1 skill · 2 shell commands · 2 files"
+    },
+    {
+      "id": "approval",
+      "entries": [
+        {
+          "kind": "user",
+          "t": 132.8,
+          "text": "Approved. Deploy it once."
+        },
+        {
+          "kind": "shell",
+          "t": 133.8,
+          "command": "splunkctl dashboard add demo_fraud_investigation --file demo_fraud_investigation.xml --app search --yes",
+          "result": "[\n  {\n    \"app\": \"search\",\n    \"dashboardType\": 1,\n    \"disabled\": false,\n    \"eai:acl\": null,\n    \"eai:appName\": \"search\",\n    \"eai:data\": \"\\u003cdashboard version=\\\"2\\\" theme=\\\"dark\\\"\\u003e\\n  \\u003clabel\\u003edemo_fraud_investigation\\u003c/label\\u003e\\n  \\u003cdefinition\\u003e\\u003c![CDATA[\\n{\\n  \\\"title\\\": \\\"demo_fraud_investigation\\\",\\n  \\\"description\\\": \\\"Suspicious disbursement activity: outlier days, channel rates, top accounts and takeover signals\\\",\\n  \\\"dataSources\\\": {\\n    \\\"ds_outliers\\\": {\\n      \\\"type\\\": \\\"ds.search\\\",\\n      \\\"name\\\": \\\"Outlier days\\\",\\n      \\\"options\\\": {\\n        \\\"query\\\": \\\"index=fraud_kpi sourcetype=\\\\\\\"fraud:kpi:disbursement_rate\\\\\\\" | stats sum(risk_linked_disbursement_events) as risk, sum(total_disbursement_events) as total by date | eval rate = round(risk / total * 100, 2) | sort 0 date | fit DensityFunction rate | where 'IsOutlier(rate)' = 1 | table date rate\\\",\\n        \\\"queryParameters\\\": { \\\"earliest\\\": \\\"-90d\\\", \\\"latest\\\": \\\"now\\\" }\\n      }\\n    },\\n    \\\"ds_channel\\\": {\\n      \\\"type\\\": \\\"ds.search\\\",\\n      \\\"name\\\": \\\"Rate by channel\\\",\\n      \\\"options\\\": {\\n        \\\"query\\\": \\\"index=fraud_kpi sourcetype=\\\\\\\"fraud:kpi:disbursement_rate\\\\\\\" | eval rate = round(risk_linked_disbursement_events / total_disbursement_events * 100, 2) | chart max(rate) over date by channel | sort 0 date\\\",\\n        \\\"queryParameters\\\": { \\\"earliest\\\": \\\"-10d@d\\\", \\\"latest\\\": \\\"now\\\" }\\n      }\\n    },\\n    \\\"ds_accounts\\\": {\\n      \\\"type\\\": \\\"ds.search\\\",\\n      \\\"name\\\": \\\"Top accounts\\\",\\n      \\\"options\\\": {\\n        \\\"query\\\": \\\"index=fraud_ops sourcetype=\\\\\\\"fraud:disbursement\\\\\\\" | eval high = if(risk_severity = \\\\\\\"high\\\\\\\", 1, 0), chg = if(payout_change_within_24h = \\\\\\\"true\\\\\\\", 1, 0) | stats count as disb, sum(high) as high, sum(chg) as payout_chg, sum(amount) as amount, values(cluster_id) as cluster by account_id | sort 0 - high, - payout_chg | head 8\\\",\\n        \\\"queryParameters\\\": { \\\"earliest\\\": \\\"2026-12-14T00:00:00\\\", \\\"latest\\\": \\\"now\\\" }\\n      }\\n    },\\n    \\\"ds_signals\\\": {\\n      \\\"type\\\": \\\"ds.search\\\",\\n      \\\"name\\\": \\\"Takeover signals\\\",\\n      \\\"options\\\": {\\n        \\\"query\\\": \\\"index=fraud_sec account_id IN (\\\\\\\"ACC-2001\\\\\\\", \\\\\\\"ACC-2004\\\\\\\", \\\\\\\"ACC-2002\\\\\\\", \\\\\\\"ACC-2006\\\\\\\", \\\\\\\"ACC-2005\\\\\\\", \\\\\\\"ACC-2003\\\\\\\") | eval newip = if(is_new_ip_for_user = \\\\\\\"true\\\\\\\", 1, 0), newua = if(is_new_user_agent_for_user = \\\\\\\"true\\\\\\\", 1, 0), lang = if(language_mismatch_flag = \\\\\\\"true\\\\\\\", 1, 0), vel = if(geo_velocity_flag = \\\\\\\"true\\\\\\\", 1, 0), shared = if(shared_infrastructure_flag = \\\\\\\"true\\\\\\\", 1, 0), abn = if(reason = \\\\\\\"abnormal_approval_timing\\\\\\\", 1, 0), unk = if(device_posture = \\\\\\\"unknown\\\\\\\", 1, 0) | stats count(eval(sourcetype = \\\\\\\"fraud:auth\\\\\\\")) as logins, sum(newip) as new_ip, sum(newua) as new_ua, sum(lang) as lang_mis, sum(vel) as geo_vel, sum(shared) as shared_infra, avg(risk_score) as risk, max(push_attempts) as max_push, sum(abn) as abn_mfa, sum(unk) as unk_device by account_id | eval risk = round(risk, 1) | sort 0 account_id\\\",\\n        \\\"queryParameters\\\": { \\\"earliest\\\": \\\"2026-12-14T00:00:00\\\", \\\"latest\\\": \\\"now\\\" }\\n      }\\n    }\\n  },\\n  \\\"visualizations\\\": {\\n    \\\"viz_outliers\\\": {\\n      \\\"type\\\": \\\"splunk.column\\\",\\n      \\\"title\\\": \\\"Outlier days: daily suspicious disbursement rate (%)\\\",\\n      \\\"dataSources\\\": { \\\"primary\\\": \\\"ds_outliers\\\" },\\n      \\\"options\\\": {\\n        \\\"legendDisplay\\\": \\\"off\\\"\\n      }\\n    },\\n    \\\"viz_channel\\\": {\\n      \\\"type\\\": \\\"splunk.line\\\",\\n      \\\"title\\\": \\\"Rate by channel, last 10 days (%)\\\",\\n      \\\"dataSources\\\": { \\\"primary\\\": \\\"ds_channel\\\" },\\n      \\\"options\\\": {\\n        \\\"legendDisplay\\\": \\\"bottom\\\"\\n      }\\n    },\\n    \\\"viz_accounts\\\": {\\n      \\\"type\\\": \\\"splunk.table\\\",\\n      \\\"title\\\": \\\"Top accounts by high-risk disbursements\\\",\\n      \\\"dataSources\\\": { \\\"primary\\\": \\\"ds_accounts\\\" }\\n    },\\n    \\\"viz_signals\\\": {\\n      \\\"type\\\": \\\"splunk.table\\\",\\n      \\\"title\\\": \\\"Takeover signals on top accounts' logins\\\",\\n      \\\"dataSources\\\": { \\\"primary\\\": \\\"ds_signals\\\" }\\n    }\\n  },\\n  \\\"layout\\\": {\\n    \\\"type\\\": \\\"grid\\\",\\n    \\\"options\\\": { \\\"width\\\": 1440, \\\"height\\\": 800 },\\n    \\\"structure\\\": [\\n      { \\\"item\\\": \\\"viz_outliers\\\", \\\"type\\\": \\\"block\\\", \\\"position\\\": { \\\"x\\\": 0, \\\"y\\\": 0, \\\"w\\\": 720, \\\"h\\\": 300 } },\\n      { \\\"item\\\": \\\"viz_channel\\\", \\\"type\\\": \\\"block\\\", \\\"position\\\": { \\\"x\\\": 720, \\\"y\\\": 0, \\\"w\\\": 720, \\\"h\\\": 300 } },\\n      { \\\"item\\\": \\\"viz_accounts\\\", \\\"type\\\": \\\"block\\\", \\\"position\\\": { \\\"x\\\": 0, \\\"y\\\": 300, \\\"w\\\": 720, \\\"h\\\": 360 } },\\n      { \\\"item\\\": \\\"viz_signals\\\", \\\"type\\\": \\\"block\\\", \\\"position\\\": { \\\"x\\\": 720, \\\"y\\\": 300, \\\"w\\\": 720, \\\"h\\\": 360 } }\\n    ]\\n  }\\n}\\n  ]]\\u003e\\u003c/definition\\u003e\\n\\u003c/dashboard\\u003e\\n\",\n    \"eai:digest\": \"ddeddd23ed841b8f3a42094965e581ae\",\n    \"eai:type\": \"views\",\n    \"eai:userName\": \"nobody\",\n    \"embed.enabled\": false,\n    \"embed.expiry\": 0,\n    \"isDashboard\": true,\n    \"isVisible\": true,\n    \"label\": \"demo_fraud_investigation\",\n    \"name\": \"demo_fraud_investigation\",\n    \"owner\": \"analys@example.com\",\n    \"rootNode\": \"dashboard\",\n    \"sharing\": \"app\",\n    \"version\": \"2\"\n  }\n]"
+        },
+        {
+          "kind": "agent",
+          "t": 137.1,
+          "text": "`demo_fraud_investigation` is deployed to the `search` app. I haven't run its panel searches or opened it, since Splunk Web needs SSO and this session can't use it.\n\nIt has four panels:\n- **Outlier days:** a column chart of the daily rate on the days DensityFunction flags.\n- **Rate by channel:** a line chart for the last 10 days.\n- **Top accounts:** a table of the top 8 by high-risk disbursements.\n- **Takeover signals:** a table of login, MFA and device signals for ACC-2001 to ACC-2006.\n\nThe outlier panel shows only the flagged days, not all 90, so it won't show the baseline rate. I also trimmed that search to `date` and `rate` so the chart plots only the rate. The takeover-signals panel has those six account IDs written into the search, so it won't pick up new accounts."
+        }
+      ],
+      "summary": "The write stopped at CONFIRMATION_REQUIRED until you approved",
+      "gate": true
+    },
+    {
+      "id": "check",
+      "entries": [
+        {
+          "kind": "shell",
+          "t": 152.7,
+          "command": "splunkctl dashboard list --name demo_fraud_investigation --app search -o json | jq '.[0] | {name, label, app}'",
+          "result": "{\n  \"name\": \"demo_fraud_investigation\",\n  \"label\": \"demo_fraud_investigation\",\n  \"app\": \"search\"\n}",
+          "by": "user"
+        }
+      ],
+      "summary": "1 shell command"
+    }
+  ]
+}

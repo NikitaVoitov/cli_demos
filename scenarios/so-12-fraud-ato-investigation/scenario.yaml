@@ -1,0 +1,193 @@
+# What gets recorded. Written by authoring agents and PRs only; never edited in a CMS.
+# The Fraud MCP workshop's live flow, headless: Claude Code verifies a Suspicious Disbursement Activity Rate alert
+# with the AI Toolkit, traces it to a cluster of accounts across fraud, identity, device, and network data through
+# Splunk MCP, calls it account takeover, and deploys a Fraud Investigation dashboard after approval.
+id: so-12-fraud-ato-investigation
+useCase: SO-12
+source: captured
+change: Gated write
+stack: mdl
+client:
+  name: claude-code
+  label: Claude Code
+  version: 2.1.183
+  model: Sonnet 5.5
+# Split demo: the terminal shares the stage with Splunk Web at the end, like CE-01.
+terminal: { cols: 88, rows: 28 }
+
+capture:
+  # captured: artifacts come from one real, approved Claude Code run against the MDL stack.
+  status: captured
+  take: take-6
+  month: Dec 2026
+  splunkctl: 0.1.2
+  # The published cast keeps every command, output, and message, but waits where only the spinner moves
+  # are cut to 0.8 s (pipeline/post.py). The raw take ran 3 min 47 s.
+  timeCompressed: true
+  rawDuration: 227.3
+  notes: >
+    Data: the Fraud MCP workshop's eight datasets (scenarios/so-12-fraud-ato-investigation/fixtures/data, built by
+    build_data.py there), shifted by scripts/seed_fraud_ato.py so the KPI's last day is the day before seeding, and
+    sent over HEC to fraud_kpi, fraud_ops, fraud_sec, and fraud_net on the MDL stack. Record within about three days
+    of seeding. Setup: fixtures/SETUP.md.
+
+cast:
+  src: artifacts/session.cast
+  duration: 156.0
+
+# Stable IDs; times are seconds on the published cast clock, set by hand after each capture.
+chapters:
+  - { id: prompt, t: 0 }
+  - { id: verify, t: 10.8 }
+  - { id: accounts, t: 55.8 }
+  - { id: verdict, t: 82.5 }
+  - { id: dashboard, t: 107.3 }
+  - { id: approval, t: 125.9 }
+  - { id: check, t: 145.1 }
+
+gate:
+  t: 130.8
+  command: splunkctl dashboard add demo_fraud_investigation --file demo_fraud_investigation.xml --app search
+
+# Shot after the run (scripts/so12_screenshot.mjs, after scripts/splunk_web_sso_login.mjs); Claude Code never opens Splunk Web.
+browser:
+  mode: observer
+  showAt: check
+  object: demo_fraud_investigation
+  screenshot: artifacts/dashboard.png   # viewport below the Splunk Cloud header, 1440x1074 CSS px at 1.5x
+
+artifacts:
+  dashboard: artifacts/demo_fraud_investigation.json   # as the agent wrote it, from the take's session log
+  transcript: artifacts/transcript.json
+
+# Freezes the screen at the answers the narration explains (pipeline/post.py).
+post:
+  holds:
+    - { id: outliers, text: "The alert is real", seconds: 9 }
+    - { id: accounts, text: "Six accounts, ACC-2001 to ACC-2006", seconds: 9 }
+    - { id: verdict, text: "coordinated account takeover", seconds: 10 }
+    - { id: gate-ask, text: "CONFIRMATION_REQUIRED, as expected", seconds: 4 }
+    - { id: deployed, text: "is deployed to the search app", seconds: 6 }
+
+# How this demo is recorded: `python -m pipeline.capture scenarios/so-12-fraud-ato-investigation <take>`.
+recording:
+  home: /Users/Shared/splunk-demo
+  workspace: payments
+  # The MDL stack: Splunk Web, splunkctl, and the MCP token from .captures/ce01/stacks/mdl.
+  stackProfile: mdl
+  # Splunk Web on this stack signs in with SSO; the dashboard screenshot is taken after the take.
+  splunkWebLogin: false
+  hints: [fraud-investigation, dashboards]
+  # Each search shows on screen with its SPL and results, which the narration explains (the default folds them).
+  viewMode: verbose
+  # The alert day moves with the seeding day (scripts/seed_fraud_ato.py), so the first prompt names it per take.
+  vars:
+    ALERT_DAY: python3 scripts/seed_fraud_ato.py alert-day
+  gateEvidence: "requires confirmation"
+  fixtures:
+    setup:
+      # Refuses to record unless the story is seeded and recent, and no dashboard is left from an earlier take.
+      - bash scenarios/so-12-fraud-ato-investigation/fixtures/setup.sh
+    teardown: []                  # the dashboard has to stay for the screenshot
+  beats:
+    - { comment: "Investigate a fraud KPI alert with Claude Code and Splunk MCP", mark: intro }
+    - { run: claude, waitFor: "shift\\+tab to cycle", timeout: 120 }
+    # The workshop's live flow, one question per turn, so each answer ends on screen.
+    - prompt: >
+        For this investigation, search only the fraud_* indexes. The fraud team received a Suspicious Disbursement
+        Activity Rate alert on __ALERT_DAY__. Explore fraud_kpi to verify it: the daily rate over the last 90 days,
+        with the AI Toolkit's DensityFunction flagging outlier days, then the rate by channel for the last 10 days.
+      mark: prompt
+    - { wait: turn-end, timeout: 600, mark: verify-done }
+    - prompt: Which accounts are contributing most to the spike, and what signals make their disbursements suspicious?
+      mark: accounts
+    - { wait: turn-end, timeout: 600, mark: accounts-done }
+    - prompt: >
+        Does this look like account takeover or normal business variation? What should the fraud team investigate
+        first, and what evidence supports it?
+      mark: verdict
+    - { wait: turn-end, timeout: 600, mark: verdict-done }
+    - prompt: >
+        Build a Dashboard Studio dashboard called demo_fraud_investigation in the search app that tracks these metrics:
+        the daily rate with outliers, the rate by channel, the top accounts, and the takeover signals. Deploy it.
+      mark: dashboard
+    - { wait: turn-end, timeout: 900, mark: gate-question, require: gate }
+    - { prompt: "Approved. Deploy it once.", mark: approve }
+    - { wait: turn-end, timeout: 900, mark: agent-done }
+    - shell: "splunkctl dashboard list --name demo_fraud_investigation --app search -o json | jq '.[0] | {name, label, app}'"
+      waitFor: '"app": "search"'
+      mark: check
+    - { exit: true, mark: outro }
+
+# Spoken over the published cast. `python -m pipeline.narrate scenarios/so-12-fraud-ato-investigation` builds the
+# audio and captions; rerun it after changing a line, an anchor, a chapter time, or the voice (recorder/voice.yaml).
+narration:
+  audio: artifacts/narration.mp3
+  captions: artifacts/narration.vtt
+  lines:
+    - id: intro
+      t: 0.3
+      text: Claude Code investigates a fraud alert on a real Splunk Cloud stack, through the Splunk MCP Server.
+    - id: ask
+      t: 8.2
+      text: >
+        The first prompt names the alert and asks for two things: confirm it with the AI Toolkit's outlier
+        detection, then split the rate by channel.
+    - id: plan
+      t: 19.5
+      text: Claude Code reads the question, then plans one search for the daily rate and one for the channel split.
+    - id: density
+      t: 28.2
+      text: >
+        The first search totals risky and total disbursements by day, then runs the AI Toolkit's DensityFunction to
+        flag outliers.
+    - id: channels
+      t: 38.9
+      text: The second search splits the last ten days by channel.
+    - id: outliers
+      t: 44.2
+      text: >
+        Only four days are outliers, December 14 to 17. The web portal climbs from about three and a half to eight
+        percent, while the call center stays flat.
+    - id: accounts-ask
+      t: 56.8
+      text: Next, which accounts drive it, and what makes them suspicious? Claude Code starts by ranking them by risky disbursements.
+    - id: accounts-search
+      t: 66.6
+      text: Then it pulls their login, MFA, and device data from the security indexes.
+    - id: accounts
+      t: 73.3
+      text: Six accounts stand out. All use shared infrastructure and new IPs, with abnormal MFA approvals.
+    - id: verdict-ask
+      t: 82.9
+      text: Now the call a fraud team has to make. Account takeover, or normal business variation?
+    - id: network
+      t: 89.8
+      text: To decide, it checks where these sessions come from, compared with each customer's home city.
+    - id: verdict
+      t: 97.3
+      text: >
+        Chicago, Phoenix, and Atlanta customers log in from Amsterdam, Mexico City, and Toronto. That is coordinated
+        account takeover.
+    - id: dashboard-ask
+      t: 108.0
+      text: The last prompt asks Claude Code to turn the findings into a Dashboard Studio dashboard, and deploy it.
+    - id: build
+      t: 117.0
+      text: It follows Splunk's skills, writes the Studio definition, and tries to deploy.
+    - id: gate
+      t: 123.2
+      text: Deploying is a write, so splunkctl stops and waits for your approval.
+    - id: deploy
+      chapter: approval
+      offset: 5.7
+      text: Approved. Claude Code reruns the same command once.
+    - id: deployed
+      t: 137.5
+      text: The dashboard is deployed to the search app, with panels for outlier days, channels, top accounts, and takeover signals.
+    - id: check
+      t: 146.8
+      text: A final check confirms it's live.
+    - id: outro
+      t: 150.5
+      text: From alert to dashboard, with one approval.

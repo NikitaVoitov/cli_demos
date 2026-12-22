@@ -1,0 +1,79 @@
+WEBVTT
+
+NOTE Narration by an AI voice: Matilda (XrExE9yKIg1WjnnlVkGX), eleven_v4.
+
+intro
+00:00:00.300 --> 00:00:07.020
+Claude Code investigates a fraud alert on a real Splunk Cloud stack, through the Splunk MCP Server.
+
+ask
+00:00:08.200 --> 00:00:18.680
+The first prompt names the alert and asks for two things: confirm it with the AI Toolkit's outlier detection, then split the rate by channel.
+
+plan
+00:00:19.500 --> 00:00:26.140
+Claude Code reads the question, then plans one search for the daily rate and one for the channel split.
+
+density
+00:00:28.200 --> 00:00:37.400
+The first search totals risky and total disbursements by day, then runs the AI Toolkit's DensityFunction to flag outliers.
+
+channels
+00:00:38.900 --> 00:00:42.740
+The second search splits the last ten days by channel.
+
+outliers
+00:00:44.200 --> 00:00:55.640
+Only four days are outliers, December 14 to 17. The web portal climbs from about three and a half to eight percent, while the call center stays flat.
+
+accounts-ask
+00:00:56.800 --> 00:01:05.760
+Next, which accounts drive it, and what makes them suspicious? Claude Code starts by ranking them by risky disbursements.
+
+accounts-search
+00:01:06.600 --> 00:01:12.200
+Then it pulls their login, MFA, and device data from the security indexes.
+
+accounts
+00:01:13.300 --> 00:01:21.780
+Six accounts stand out. All use shared infrastructure and new IPs, with abnormal MFA approvals.
+
+verdict-ask
+00:01:22.900 --> 00:01:29.220
+Now the call a fraud team has to make. Account takeover, or normal business variation?
+
+network
+00:01:29.800 --> 00:01:35.960
+To decide, it checks where these sessions come from, compared with each customer's home city.
+
+verdict
+00:01:37.300 --> 00:01:47.540
+Chicago, Phoenix, and Atlanta customers log in from Amsterdam, Mexico City, and Toronto. That is coordinated account takeover.
+
+dashboard-ask
+00:01:48.000 --> 00:01:55.200
+The last prompt asks Claude Code to turn the findings into a Dashboard Studio dashboard, and deploy it.
+
+build
+00:01:57.000 --> 00:02:02.680
+It follows Splunk's skills, writes the Studio definition, and tries to deploy.
+
+gate
+00:02:03.200 --> 00:02:08.560
+Deploying is a write, so splunkctl stops and waits for your approval.
+
+deploy
+00:02:11.600 --> 00:02:16.320
+Approved. Claude Code reruns the same command once.
+
+deployed
+00:02:17.500 --> 00:02:26.060
+The dashboard is deployed to the search app, with panels for outlier days, channels, top accounts, and takeover signals.
+
+check
+00:02:26.800 --> 00:02:29.680
+A final check confirms it's live.
+
+outro
+00:02:30.500 --> 00:02:33.780
+From alert to dashboard, with one approval.

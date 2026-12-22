@@ -11,11 +11,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CLAUDE = ROOT / "recorder/clients/claude-code"
-# Claude Code's deny rules, written to settings.json "permissions.deny": the Splunk MCP write tools, and the
-# AskUserQuestion form, which would otherwise answer AGENTS.md's "ask the user at a gate" with a modal instead of a
-# message (the Copilot launcher does the same with --no-ask-user). Subagents (Task) are left on: they don't stall a take.
+# The launcher runs with --permission-mode dontAsk: a tool outside this list is refused without a prompt.
+CLAUDE_ALLOW = ["Bash", "Read", "Write", "Edit", "Glob", "Grep", "Skill", "TodoWrite", "mcp__splunk"]
+# Denied on top of that: the Splunk MCP write tools; the AskUserQuestion form, which would otherwise answer AGENTS.md's
+# "ask the user at a gate" with a modal instead of a message (the Copilot launcher does the same with --no-ask-user);
+# subagents, whose steps land in a side log the transcript skips; and web tools, which have no place in these stories.
 CLAUDE_DENY = ["mcp__splunk__search_create_splunk_alert", "mcp__splunk__search_record_containment_action",
-               "AskUserQuestion"]
+               "AskUserQuestion", "Agent", "Task", "WebFetch", "WebSearch"]
+# Claude Code's tool-call view: unset keeps its default, which folds a run of calls into "Ran N shell commands";
+# "verbose" shows each call with its command or MCP arguments and its output (recording.viewMode in scenario.yaml).
+VIEW_MODES = ("", "verbose")
 
 
 def find_claude(tool_path: str) -> str:
@@ -35,8 +40,18 @@ def find_claude(tool_path: str) -> str:
     return found
 
 
+def oauth_token() -> str:
+    """CLAUDE_CODE_OAUTH_TOKEN from the repo's .env (a `claude setup-token` token), or "" to use the login keychain."""
+    env = ROOT / ".env"
+    for line in env.read_text().splitlines() if env.exists() else []:
+        if line.startswith("CLAUDE_CODE_OAUTH_TOKEN="):
+            return line.split("=", 1)[1].strip().strip("'\"")
+    return ""
+
+
 def setup(h: Path, installed_skills: Path, render, tool_path: str) -> None:
-    """The Claude Code half of setup: skills, the MCP config, settings, a trusted workspace, CLAUDE.md, the launcher."""
+    """The Claude Code half of setup: skills, the MCP config, settings, a trusted workspace, CLAUDE.md, sign-in, and
+    the launcher."""
     c = h / ".claude"
     skills = c / "skills"
     shutil.rmtree(skills, ignore_errors=True)
@@ -47,36 +62,53 @@ def setup(h: Path, installed_skills: Path, render, tool_path: str) -> None:
         shutil.rmtree(d)
     shutil.rmtree(h / ".agents/skills")
     render(CLAUDE / "mcp.json.tmpl", c / "mcp.json")
-    # Settings the capture pins: bypass mode (the only stop is the wrappers' CONFIRMATION_REQUIRED), the MCP write
-    # tools denied, and nothing that changes the screen between takes (tips, update notices, terminal title).
-    (c / "settings.json").write_text(json.dumps({
-        "permissions": {"defaultMode": "bypassPermissions", "deny": CLAUDE_DENY},
-        "skipDangerousModePermissionPrompt": True,
+    view = os.environ.get("CAPTURE_CLAUDE_VIEW", "")
+    if view not in VIEW_MODES:
+        raise SystemExit(f"recording.viewMode must be one of {VIEW_MODES[1:]} or unset, not {view!r}")
+    # Settings the capture pins: the allow and deny lists (the only stop is the wrappers' CONFIRMATION_REQUIRED), and
+    # nothing that changes the screen between takes (tips, update notices, terminal title).
+    settings = {
+        "permissions": {"allow": CLAUDE_ALLOW, "deny": CLAUDE_DENY},
         "spinnerTipsEnabled": False,
         "autoUpdates": False,
         "includeCoAuthoredBy": False,
         "env": {"DISABLE_AUTOUPDATER": "1", "DISABLE_TELEMETRY": "1"},
-    }, indent=2) + "\n")
+    }
+    if view:
+        settings["viewMode"] = view
+    (c / "settings.json").write_text(json.dumps(settings, indent=2) + "\n")
     # ~/.claude.json is CLI-managed state (sign-in metadata, onboarding, folder trust). Without onboarding done and the
-    # workspace trusted, the first prompt is a dialog. Keep what is there and set only these keys.
+    # workspace trusted, the first frames are the theme picker and a trust dialog. Keep what is there and set only these.
     state_path = h / ".claude.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {}
     workspace = str(h / "payments")
-    state["hasCompletedOnboarding"] = True
+    state.update(hasCompletedOnboarding=True, hasAcknowledgedCostThreshold=True, autoUpdates=False)
     # The "make auto mode your default?" dialog shows once and swallows the first prompt; answering it sets this flag.
     state["hasSeenAutoDefaultNudge"] = True
     state.setdefault("theme", "dark")
     project = state.setdefault("projects", {}).setdefault(workspace, {})
-    project.update(hasTrustDialogAccepted=True, hasCompletedProjectOnboarding=True)
+    project.update(hasTrustDialogAccepted=True, hasCompletedProjectOnboarding=True, projectOnboardingSeenCount=1)
+    for key, empty in (("allowedTools", []), ("mcpServers", {}), ("enabledMcpjsonServers", []), ("disabledMcpjsonServers", [])):
+        project.setdefault(key, empty)
     state_path.write_text(json.dumps(state, indent=2) + "\n")
     state_path.chmod(0o600)
     # Claude Code reads CLAUDE.md, not AGENTS.md; the import keeps one set of instructions (and the hints) for all clients.
     (h / "payments/CLAUDE.md").write_text("@AGENTS.md\n")
     (h / ".config/claude-deny").unlink(missing_ok=True)   # an earlier version of the launcher read it
+    token = oauth_token()
+    env = h / ".config/claude-code.env"
+    env.write_text(f"CLAUDE_CODE_OAUTH_TOKEN={token}\n" if token else "")
+    env.chmod(0o600)
     real = find_claude(tool_path)
     launcher = h / "bin/claude"
     launcher.write_text((CLAUDE / "claude.tmpl").read_text().replace("__CLAUDE_BIN__", real))
     launcher.chmod(0o755)
+    # A native install checks for itself at ~/.local/bin/claude and warns on screen when it is missing.
+    native = h / ".local/bin/claude"
+    native.parent.mkdir(parents=True, exist_ok=True)
+    native.unlink(missing_ok=True)
+    native.symlink_to(Path(real).resolve())
     print(f"capture home ready for Claude Code: {h}\n"
-          "it signs in through the shared login keychain; check with: "
-          "python3 scripts/ce01_capture.py shell, then claude -p 'say ok'")
+          + ("it signs in with CLAUDE_CODE_OAUTH_TOKEN from .env" if token
+             else "no CLAUDE_CODE_OAUTH_TOKEN in .env, so it signs in through the shared login keychain")
+          + "; check with: python3 scripts/ce01_capture.py shell, then claude -p 'say ok'")

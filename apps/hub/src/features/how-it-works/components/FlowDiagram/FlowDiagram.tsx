@@ -356,6 +356,67 @@ export function CdtsmFlowDiagram({
   )
 }
 
+// Columns: You 0–100 · agent 164–280 · tools 330–580 · Splunk Cloud 640–900, with the fraud indexes and the AI Toolkit
+// inside it and Splunk Web below. Tool boxes are 250 wide so the splunkctl note fits.
+/** The fraud investigation story (SO-12): every search goes through Splunk MCP; only the dashboard deploy needs approval. */
+export function FraudFlowDiagram({ mcp = 'search, fit DensityFunction', agent = 'Claude Code' }: { mcp?: string; agent?: string }) {
+  return (
+    <svg viewBox="0 0 900 300" className="h-auto w-full font-sans" role="img" aria-labelledby="fraud-flow-title fraud-flow-desc">
+      <title id="fraud-flow-title">How the pieces fit together</title>
+      <desc id="fraud-flow-desc">
+        You prompt {agent}. It searches the fraud, identity, MFA, device, and network indexes in Splunk Cloud through Splunk
+        MCP, and runs the Splunk AI Toolkit&apos;s fit DensityFunction to confirm the outlier days. It deploys the Dashboard
+        Studio dashboard with splunkctl over REST port 8089, where the write stops at CONFIRMATION_REQUIRED and the agent
+        asks you first. The dashboard then renders in Splunk Web.
+      </desc>
+      <defs>
+        <marker id="fraud-flow-arrow" viewBox="0 0 8 8" refX={7} refY={4} markerWidth={7} markerHeight={7} orient="auto">
+          <path d="M0 0L8 4L0 8z" fill="var(--text-muted)" />
+        </marker>
+        <marker id="fraud-flow-arrow-warn" viewBox="0 0 8 8" refX={7} refY={4} markerWidth={7} markerHeight={7} orient="auto">
+          <path d="M0 0L8 4L0 8z" fill="var(--status-warning)" />
+        </marker>
+      </defs>
+      <Box x={0} y={112} w={100} h={76} title="You" sub="prompt, approve" stroke="var(--border-strong)" />
+      <Box x={164} y={112} w={116} h={76} title={agent} sub="the agent" stroke="var(--text-primary)" />
+      <Box
+        x={330}
+        y={18}
+        w={250}
+        h={76}
+        title="splunkctl"
+        sub="Shell · deploy the dashboard"
+        stroke="var(--status-success)"
+        note="writes stop at CONFIRMATION_REQUIRED"
+      />
+      <Box x={330} y={116} w={250} h={68} title="Splunk MCP" sub={mcp} stroke="var(--action-primary)" />
+      <Box x={640} y={18} w={260} h={170} title="Splunk Cloud" sub="REST :8089 and MCP" stroke="var(--border-strong)" />
+      <Box x={656} y={72} w={228} h={50} title="Fraud indexes" sub="KPI, disbursements, identity" stroke="var(--border-default)" />
+      <Box x={656} y={128} w={228} h={50} title="Splunk AI Toolkit" sub="fit DensityFunction" stroke="var(--action-primary)" />
+      <Box x={640} y={216} w={260} h={68} title="Splunk Web" sub="the deployed dashboard" stroke="var(--status-info)" />
+      <g stroke="var(--text-muted)" strokeWidth={1.3} fill="none" markerEnd="url(#fraud-flow-arrow)">
+        <path d="M100 138H162" />
+        <path d="M280 150C305 150 305 56 328 56" />
+        <path d="M280 150H328" />
+        <path d="M580 56H638" />
+        <path d="M580 150C614 150 614 97 654 97" />
+        <path d="M580 153H654" />
+        <path d="M770 188V214" />
+      </g>
+      <path d="M162 164H102" stroke="var(--status-warning)" strokeWidth={1.3} strokeDasharray="4 3" fill="none" markerEnd="url(#fraud-flow-arrow-warn)" />
+      <Label x={132} y={130}>prompt</Label>
+      <Label x={132} y={182} warn>
+        asks first
+      </Label>
+      <Label x={609} y={48}>REST</Label>
+      <Label x={617} y={172}>MCP</Label>
+      <text x={780} y={205} fontSize={11} fill="var(--text-muted)">
+        Dashboard Studio
+      </text>
+    </svg>
+  )
+}
+
 // Columns: You 0–100 · Cursor CLI 140–280 · agent.py 320–490 · model and tools 540–720 · Splunk 770–900.
 /** The Agentic SDK story: Cursor writes a script, and the script is the agent. No splunkctl, no approval. */
 export function SdkFlowDiagram({

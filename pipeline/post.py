@@ -44,6 +44,9 @@ NOISE = [
     # Copilot CLI's footer: a spinner (◉ ◎ ○, or a blinking ●) before its status, and a running count of bytes.
     re.compile(r" {0,3}[◉◎○◌●]? {0,3}(?=Working|Running|Thinking|Retrying)"),
     re.compile(r"\b\d+(\.\d+)? ?[KMG]?B\b"),
+    # Claude Code's status line: a cycling glyph before its verb ("✻ Pondering…"), and arrows for tokens up or down.
+    re.compile(r"[·✢✳✶✻✽✺*] (?=\S+…)"),
+    re.compile(r"[↑↓] "),
 ]
 
 

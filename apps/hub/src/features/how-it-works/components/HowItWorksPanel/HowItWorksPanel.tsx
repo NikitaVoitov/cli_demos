@@ -3,6 +3,7 @@ import {
   CdtsmFlowDiagram,
   DacFlowDiagram,
   FlowDiagram,
+  FraudFlowDiagram,
   JiraFlowDiagram,
   NotebookFlowDiagram,
   PhishingFlowDiagram,
@@ -55,6 +56,8 @@ export function HowItWorksPanel({ entry }: { entry: DemoEntry }) {
             <PhishingFlowDiagram agent={entry.content.flow.agent} />
           ) : entry.content.flow?.kind === 'saia' ? (
             <SaiaFlowDiagram />
+          ) : entry.content.flow?.kind === 'fraud' ? (
+            <FraudFlowDiagram mcp={entry.content.flow.mcp} agent={entry.content.flow.agent} />
           ) : entry.content.flow?.kind === 'dac' ? (
             <DacFlowDiagram mcp={entry.content.flow.mcp} agent={entry.content.flow.agent} />
           ) : (
