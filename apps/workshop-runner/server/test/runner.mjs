@@ -31,10 +31,11 @@ export async function mockHub(change = (files) => files) {
 let shared;
 export const sharedSkills = () => (shared ??= mockSkills());
 
-export async function startRunner({ hub, splunk, home = mkdtempSync(path.join(tmpdir(), "workshops-")), env = {} }) {
+export async function startRunner({ hub, splunk, home = mkdtempSync(path.join(tmpdir(), "workshops-")), env = {}, routes }) {
   const transport = new StdioClientTransport({
     command: process.execPath,
-    args: [ENTRY],
+    // `routes` sends real host names and ports to the stand-ins; every other one of theirs refuses.
+    args: [...(routes ? ["--import", path.join(import.meta.dirname, "routes.mjs")] : []), ENTRY],
     stderr: "pipe",
     env: {
       ...process.env,
@@ -46,6 +47,7 @@ export async function startRunner({ hub, splunk, home = mkdtempSync(path.join(tm
       WORKSHOP_SKILLS_URL: env.WORKSHOP_SKILLS_URL ?? (await sharedSkills()).url,
       WORKSHOP_WAIT_SCALE: "0.002",
       ...(splunk && { WORKSHOP_ACS_URL: splunk.base, NODE_EXTRA_CA_CERTS: splunk.certPath }),
+      ...(routes && { TEST_ROUTES: JSON.stringify(routes) }),
       ...env,
     },
   });

@@ -18,7 +18,8 @@ export interface Runner {
   onHost(listener: (host: HostState) => void): void;
   load(): Promise<ViewData>;
   progress(): Promise<Progress>;
-  saveConnection(connection: Pick<Connection, "deployment" | "values">): Promise<void>;
+  /** Saves what the visitor entered. The answer has the values the runner found, and what it couldn't find. */
+  saveConnection(connection: Pick<Connection, "deployment" | "values">): Promise<Connection>;
   job(kind: JobKind, forgetTokens?: boolean): Promise<Progress>;
   /** Deletes the workshop's Splunk tokens from the keychain. */
   forgetTokens(): Promise<Progress>;
@@ -96,7 +97,7 @@ export async function connectRunner(): Promise<Runner> {
     },
     progress: () => call<Progress>("wizard_get_progress"),
     saveConnection: ({ deployment, values }) =>
-      call("wizard_save_connection", { deployment, values }),
+      call<Connection>("wizard_save_connection", { deployment, values }),
     job: (kind, forget = false) =>
       kind === "check"
         ? call<Progress>("wizard_run_checks")

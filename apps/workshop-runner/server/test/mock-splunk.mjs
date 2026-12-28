@@ -10,11 +10,11 @@ export const TOKENS = { rest: "rest-token", mcp: "mcp-token" };
 function certificate() {
   const dir = mkdtempSync(path.join(tmpdir(), "mock-splunk-"));
   const file = (name) => path.join(dir, name);
-  execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost", "-keyout", file("key.pem"), "-out", file("cert.pem")], { stdio: "ignore" });
+  execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost,DNS:splunk.example,DNS:*.splunkcloud.com,DNS:*.teststack.splunkcloud.com", "-keyout", file("key.pem"), "-out", file("cert.pem")], { stdio: "ignore" });
   return { key: readFileSync(file("key.pem")), cert: readFileSync(file("cert.pem")), certPath: file("cert.pem") };
 }
 
-export async function mockSplunk({ cloud = true, apps, port = 0 } = {}) {
+export async function mockSplunk({ cloud = true, apps, port = 0, serverName = "sh1" } = {}) {
   const state = {
     indexes: new Map([["main", { settling: 0 }]]),
     hec: new Map(),
@@ -22,6 +22,9 @@ export async function mockSplunk({ cloud = true, apps, port = 0 } = {}) {
     events: [],
     /** Events of deleted indexes. With the fault `oldEventsReturn` they are back when the name is used again. */
     deleted: [],
+    /** MCP tokens by ID, as the Splunk MCP Server creates them. */
+    mcpTokens: new Map([["someone-elses", "other"]]),
+    mcpTokensMade: 0,
     calls: [],
     mcpArgs: [],
     mcpBusy: 0,
@@ -72,7 +75,7 @@ export async function mockSplunk({ cloud = true, apps, port = 0 } = {}) {
       }
       if (p === "/services/mcp" && state.faults.mcp502-- > 0) return send(502, "Bad Gateway");
       if (p === "/services/mcp") {
-        if (auth !== `Bearer ${TOKENS.mcp}`) return send(401, { jsonrpc: "2.0", id: 1, error: { code: -32600, message: "Authentication failed: encrypted token required" } });
+        if (![TOKENS.mcp, ...state.mcpTokens.values()].some((t) => auth === `Bearer ${t}`)) return send(401, { jsonrpc: "2.0", id: 1, error: { code: -32600, message: "Authentication failed: encrypted token required" } });
         if (req.method !== "POST") return send(405, {});
         const message = JSON.parse(body);
         if (message.id === undefined) return res.writeHead(202).end();
@@ -91,6 +94,7 @@ export async function mockSplunk({ cloud = true, apps, port = 0 } = {}) {
       if (state.faults.rest502-- > 0) return send(502, "Bad Gateway");
       const form = new URLSearchParams(body);
       const acs = /^\/teststack\/adminconfig\/v2(.*)$/.exec(p);
+      if (/^\/[^/]+\/adminconfig\//.test(p) && !acs) return send(404, { code: "404-stack-not-found", message: "stack not found" });
       if (acs) {
         const [, kind, name] = /^\/(indexes|inputs\/http-event-collectors)(?:\/(.+))?$/.exec(acs[1]) ?? [];
         const store = kind === "indexes" ? state.indexes : state.hec;
@@ -116,7 +120,18 @@ export async function mockSplunk({ cloud = true, apps, port = 0 } = {}) {
         return send(202, {});
       }
 
-      if (p === "/services/server/info") return send(200, { entry: [entry("server-info", { version: "10.8.0", instance_type: cloud ? "cloud" : undefined, isFree: false })] });
+      const mcpToken = /^\/services\/mcp_token\/tokens(?:\/(.+))?$/.exec(p);
+      if (mcpToken) {
+        if (req.method === "GET") return send(200, { count: state.mcpTokens.size, tokens: [...state.mcpTokens.keys()].map((token_id) => ({ token_id })) });
+        if (req.method === "DELETE") return state.mcpTokens.delete(mcpToken[1]) ? send(200, { status: "mcp_token_deleted" }) : missing();
+        if (state.faults.refuseMcpToken) return send(403, { error: "no encryption key" });
+        const { name, expires_on } = JSON.parse(body);
+        if (!name || !/^\+\d+d$/.test(expires_on)) return send(400, { error: "bad request" });
+        const n = ++state.mcpTokensMade;
+        state.mcpTokens.set(`id/${n}`, `made-mcp-token-${n}`);
+        return send(200, { token: `made-mcp-token-${n}` });
+      }
+      if (p === "/services/server/info") return send(200, { entry: [entry("server-info", { version: "10.8.0", serverName, instance_type: cloud ? "cloud" : undefined, isFree: false })] });
       if (p === "/services/apps/local") return send(200, { entry: Object.entries(state.apps).map(([n, version]) => entry(n, { version, disabled: false })) });
       if (p === "/services/authentication/current-context") return send(200, { entry: [entry("context", { capabilities: state.capabilities, roles: ["sc_admin"] })] });
       if (p === "/services/admin/token-auth/tokens_auth") return send(200, { entry: [entry("tokens_auth", { disabled: false })] });

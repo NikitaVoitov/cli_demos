@@ -510,7 +510,7 @@ export default function App({ runner, initial }: { runner: Runner; initial: View
                       <h2>Clean up workshop?</h2>
                       <p>
                         {runner.live
-                          ? `This deletes the indexes with their data, the HEC token and the ${writeKinds} this workshop created in your Splunk, and resets your progress. Nothing else in Splunk changes.`
+                          ? `This deletes the indexes with their data, the tokens and the ${writeKinds} this workshop created in your Splunk, and resets your progress. Nothing else in Splunk changes.`
                           : `This resets the demo and removes workshop indexes, data, HEC token and ${writeKinds} from the simulation. Your Splunk settings won’t change.`}
                       </p>
                       {runner.live && (
@@ -524,8 +524,8 @@ export default function App({ runner, initial }: { runner: Runner; initial: View
                             Forget my Splunk tokens on this computer
                           </label>
                           <p>
-                            Tokens stay valid in Splunk until they expire. Delete the MCP token in
-                            the MCP Server app and the REST token under Settings &gt; Tokens.
+                            The token you entered stays valid in Splunk until it expires. Delete it
+                            under Settings &gt; Tokens.
                           </p>
                         </>
                       )}

@@ -6,15 +6,17 @@ import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from "@model
 import { fromJsonSchema, McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { z } from "zod";
-import { connectionFields, DEPLOYMENTS, SPLUNKCTL } from "../../shared/kinds.ts";
+import { allowsHttp, connectionFields, DEPLOYMENTS, SPLUNKCTL } from "../../shared/kinds.ts";
 import type { StepStatus, ViewKind } from "../../shared/types.ts";
 import { RUNNER_VERSION } from "../../shared/version.ts";
 import { announceInstall } from "./announce.ts";
 import { actual } from "./checks.ts";
+import { discover, sameSplunk, webAddress } from "./discover.ts";
 import { catalog, hubFile } from "./hub.ts";
 import { networkReason, request } from "./http.ts";
 import { atOnce, DEFAULT_ROWS, fitResult, perMinute } from "./limits.ts";
 import { logCall } from "./log.ts";
+import { deleteIssued, ensureMcpToken } from "./mcp-token.ts";
 import { OBJECTS } from "./objects.ts";
 import { secrets } from "./secrets.ts";
 import { forgetLoadedSkills, listSkills, loadSkill, recordSkills, requireSkills } from "./skills.ts";
@@ -488,7 +490,7 @@ function build() {
     "wizard_save_connection",
     {
       title: "Wizard: save the connection",
-      description: "Saves the workshop's connection details, replacing the earlier ones. Tokens go to the system keychain.",
+      description: "Saves the workshop's connection details, replacing the earlier ones, finds the addresses the visitor didn't enter, and creates an MCP token in Splunk when there is none that works. Tokens go to the system keychain.",
       input: z.strictObject({ workshop, deployment: z.enum(["cloud", "enterprise"]), values: z.record(z.string(), z.string().max(10_000)) }),
       annotations: CHANGES,
       ui: "wizard",
@@ -496,37 +498,56 @@ function build() {
     async ({ workshop: id, deployment, values }) => {
       const { manifest } = await workshopOf(id);
       const before = loadConnection(id);
-      const next = { ...before.values };
+      const fields = connectionFields(manifest, deployment);
+      const entered: Record<string, string> = {};
       const tokens: [string, string][] = [];
-      for (const field of connectionFields(manifest, deployment)) {
+      for (const field of fields) {
         const value = (values[field.key] ?? "").trim();
         if (field.type === "secret") {
           // An empty secret means "keep the saved one".
           if (value) tokens.push([field.key, value.replace(/\s+/g, "")]);
           continue;
         }
-        if (field.type === "url" && !URL.canParse(value)) throw new Error(`${field.label} is not a URL.`);
-        if (field.type === "url" && new URL(value).protocol !== "https:") throw new Error(`${field.label} has to start with https://.`);
-        next[field.key] = value;
+        if (field.found && !value) {
+          if (field.key in values) entered[field.key] = "";
+          continue;
+        }
+        if (field.type === "url") {
+          if (!URL.canParse(value)) throw new Error(`${field.label} is not a URL.`);
+          const { protocol } = new URL(value);
+          if (protocol !== "https:" && !(protocol === "http:" && allowsHttp(field, deployment))) throw new Error(`${field.label} has to start with https://.`);
+        }
+        entered[field.key] = field.key === "webUrl" ? webAddress(value) : value;
       }
+      const same = sameSplunk(before, deployment, entered.webUrl);
+      const restToken = tokens.find(([key]) => key === "restToken")?.[1] ?? (before.saved.includes("restToken") ? await secrets.get(secretKey(id, "restToken"), before.stamp) : null);
+      const { values: next, ask, signedIn } = await discover(manifest, deployment, entered, before, restToken ?? "");
+
       const moved = before.deployment !== deployment || before.values.restUrl !== next.restUrl || before.values.stack !== next.stack;
       const { created, data } = loadState(id);
       if (moved && (data || created.indexes.length || created.objects.length)) {
-        throw new Error("This workshop is already set up on another Splunk. Use Clean up there first, or enter the same REST API URL.");
+        throw new Error("This workshop is already set up on another Splunk. Use Clean up there first, or enter the same Splunk Web URL.");
       }
+      // The token the runner made belongs to the earlier Splunk, or the visitor brings their own.
+      if (!same || tokens.some(([key]) => key === "mcpToken")) await deleteIssued(id);
+      const { issued, saved: kept } = loadConnection(id);
+      const saved = same ? kept : kept.filter((key) => key !== "mcpToken");
+      if (!same) secrets.remove(secretKey(id, "mcpToken"));
       for (const [key, value] of tokens) secrets.set(secretKey(id, key), value);
       if (moved) updateState(id, (s) => void (s.unlocked = false));
-      saveConnection(id, { deployment, values: next, saved: [...new Set([...before.saved, ...tokens.map(([key]) => key)])] });
-      return text("saved");
+      saveConnection(id, { deployment, values: next, ask, issued, saved: [...new Set([...saved, ...tokens.map(([key]) => key)])] });
+      if (signedIn && fields.some((f) => f.key === "mcpToken" && f.found)) await ensureMcpToken(id);
+      return text("saved", { structuredContent: { ...loadConnection(id) } });
     },
   );
 
   tool(
     "wizard_forget_tokens",
-    { title: "Wizard: forget the saved tokens", description: "Deletes the workshop's Splunk tokens from the system keychain. Splunk itself isn't changed.", input: z.strictObject({ workshop }), annotations: CHANGES, ui: "wizard" },
+    { title: "Wizard: forget the saved tokens", description: "Deletes the workshop's Splunk tokens from the system keychain, and the MCP token the runner created also in Splunk.", input: z.strictObject({ workshop }), annotations: CHANGES, ui: "wizard" },
     async ({ workshop: id }) => {
       const { manifest } = await workshopOf(id);
       if (loadState(id).job) throw new Error("A check or setup is running. Try again when it has finished.");
+      await deleteIssued(id);
       forgetTokens(id);
       return text("forgotten", { structuredContent: { ...progressOf(id, manifest) } });
     },
@@ -554,7 +575,7 @@ function build() {
     "wizard_clean_up",
     {
       title: "Wizard: clean up the workshop",
-      description: "Deletes the indexes, data, HEC tokens, and objects this workshop created in Splunk, and resets its progress. With forget_tokens it then deletes the saved Splunk tokens from the keychain.",
+      description: "Deletes the indexes, data, tokens, and objects this workshop created in Splunk, and resets its progress. With forget_tokens it then deletes the saved Splunk tokens from the keychain.",
       input: z.strictObject({ workshop, forget_tokens: z.boolean() }),
       annotations: CHANGES,
       ui: "wizard",

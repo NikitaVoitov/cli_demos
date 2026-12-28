@@ -16,7 +16,7 @@ export const SAMPLE_VALUES: Record<string, string> = {
   mcpUrl: "https://example.splunkcloud.com:8089/services/mcp",
   mcpToken: "demo-mcp",
   restUrl: "https://example.splunkcloud.com:8089",
-  restToken: "demo-rest",
+  restToken: "demo-token",
   hecUrl: "https://http-inputs-example.splunkcloud.com",
 };
 
@@ -33,6 +33,12 @@ export function sampleValues(deployment: Connection["deployment"]): Record<strin
 const FAILURES: Record<string, string> = {
   "requirement:ai-toolkit": "AI Toolkit is missing on the search head.",
   "endpoint:splunk.rest": "REST API did not answer on port 8089.",
+};
+const PROBLEMS: Record<string, string> = {
+  trustTls:
+    "This server's certificate isn't one your computer trusts. That is normal for a self-signed certificate. Select this if the server is yours.",
+  mcpToken:
+    "Splunk didn't create an MCP token for you (HTTP 403). Create one in the Splunk MCP Server app and enter it here.",
 };
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -142,7 +148,20 @@ export function mockRunner(manifest: WorkshopManifest): Runner {
       },
     }),
     progress: async () => copy(),
-    saveConnection: async (next) => void Object.assign(connection, structuredClone(next)),
+    // `?ask=trustTls,mcpToken` shows the form when the runner couldn't find something.
+    async saveConnection(next) {
+      await sleep(600);
+      const found = sampleValues(next.deployment);
+      const missing = (params.get("ask") ?? "")
+        .split(",")
+        .filter((key) => key && !next.values[key]);
+      const ask = Object.fromEntries(
+        missing.map((key) => [key, PROBLEMS[key] ?? "The connection timed out."]),
+      );
+      return structuredClone(
+        Object.assign(connection, { ...next, values: { ...found, ...next.values }, ask }),
+      );
+    },
     async job(kind) {
       const setUp = groups()[2].rows.every((r) => progress.rows[r.id]?.light === "passed");
       progress.job = kind === "fresh-names" ? "setup" : kind;

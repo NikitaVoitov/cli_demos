@@ -12,9 +12,12 @@ const JSON_TYPE = { "Content-Type": "application/json" };
 
 const isBrief = (error: any) => isTimeout(error) || isDropped(error) || BRIEF.includes(error?.status);
 
-/** The visitor's Splunk, through the details they entered. Nothing here is derived or guessed. */
+/** The MCP server doesn't accept the token. */
+export class TokenRefused extends Error {}
+
+/** The visitor's Splunk, through the saved connection. `discover` fills in what the visitor didn't enter. */
 export function splunk(id: string) {
-  const { deployment, values, saved, stamp } = loadConnection(id);
+  const { deployment, values, saved, stamp, issued, ask = {} } = loadConnection(id);
   const secret = async (key: string) => (await secrets.get(secretKey(id, key), stamp)) ?? "";
   const trust = deployment === "enterprise" && values.trustTls === "true";
   const url = (key: string) => (values[key] ?? "").replace(/\/+$/, "");
@@ -84,7 +87,11 @@ export function splunk(id: string) {
       failed?.(error);
       const text = `${error?.message ?? error}`;
       if (error?.status === 401 || error?.status === 403 || /\b401\b|\b403\b|[Aa]uthenticat|encrypted token|[Uu]nauthorized/.test(text)) {
-        throw new Error("The MCP token was refused. It has to be an encrypted token created in the Splunk MCP Server app.");
+        throw new TokenRefused(
+          issued
+            ? "The MCP token has expired or was deleted. Check the connections again in the wizard to create a new one."
+            : "The MCP token was refused. It has to be an encrypted token created in the Splunk MCP Server app.",
+        );
       }
       if (error?.status === 406) throw new Error("Splunk's gateway refused this search. It rejects some SPL written without spaces: write eval assignments as `rate = round(a / b, 2)`.");
       if (error?.status >= 400) throw new Error(`The MCP server answered HTTP ${error.status}.`);
@@ -109,7 +116,7 @@ export function splunk(id: string) {
   const callTool = (name: string, args: Record<string, unknown>) =>
     mcp((client) => client.callTool({ name, arguments: args }, { timeout: 180_000 })) as Promise<CallToolResult>;
 
-  return { unlock, restToken: () => secret("restToken"), deployment, values, connected: saved.includes("mcpToken"), trust, url, rest, acs, search, hec, hecHealth, listTools, callTool };
+  return { unlock, restToken: () => secret("restToken"), ask, deployment, values, connected: saved.includes("mcpToken"), trust, url, rest, acs, search, hec, hecHealth, listTools, callTool };
 }
 
 export type Splunk = ReturnType<typeof splunk>;

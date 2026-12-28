@@ -8,7 +8,12 @@ export interface FieldDef {
   hint?: string;
   /** Pasting an MCP client config here also fills this field with the token. */
   pasteTokenInto?: string;
+  /** The runner finds the value itself when the workshop also has this connection. */
+  from?: ConnectionKind;
 }
+
+/** `found`: the visitor only fills it in when the runner can't. */
+export type FormField = FieldDef & { found: boolean };
 
 interface ConnectionDef {
   endpoint?: string;
@@ -21,17 +26,17 @@ interface ConnectionDef {
 export const CONNECTIONS: Record<ConnectionKind, ConnectionDef> = {
   splunk: {
     endpoint: "Splunk Web",
-    fields: [{ key: "webUrl", label: "Splunk Web URL", type: "url" }],
+    fields: [{ key: "webUrl", label: "Splunk Web URL", type: "url", hint: "The address you open Splunk at in your browser." }],
   },
   "splunk.acs": {
     endpoint: "ACS",
     when: "cloud",
-    fields: [{ key: "stack", label: "Stack name", type: "text" }],
+    fields: [{ key: "stack", label: "Stack name", type: "text", from: "splunk" }],
   },
   "splunk.tls": {
     when: "enterprise",
     fields: [
-      { key: "trustTls", label: "Trust this host’s self-signed certificate", type: "checkbox" },
+      { key: "trustTls", label: "Trust this host’s self-signed certificate", type: "checkbox", from: "splunk.rest" },
     ],
   },
   "splunk.mcp": {
@@ -43,21 +48,22 @@ export const CONNECTIONS: Record<ConnectionKind, ConnectionDef> = {
         type: "url",
         hint: "Paste MCP config here to fill both MCP fields.",
         pasteTokenInto: "mcpToken",
+        from: "splunk",
       },
-      { key: "mcpToken", label: "MCP token", type: "secret" },
+      { key: "mcpToken", label: "MCP token", type: "secret", from: "splunk.rest" },
     ],
   },
   "splunk.rest": {
     endpoint: "REST API",
     fields: [
-      { key: "restUrl", label: "REST API URL", type: "url" },
-      { key: "restToken", label: "REST token", type: "secret" },
+      { key: "restUrl", label: "REST API URL", type: "url", from: "splunk" },
+      { key: "restToken", label: "Splunk token", type: "secret", hint: "Create one in Splunk under Settings > Tokens." },
     ],
   },
   "splunk.hec": {
     endpoint: "HEC",
     forLoading: true,
-    fields: [{ key: "hecUrl", label: "HEC URL", type: "url" }],
+    fields: [{ key: "hecUrl", label: "HEC URL", type: "url", from: "splunk" }],
   },
 };
 
@@ -89,11 +95,16 @@ export const isOk = (light: Light | undefined) =>
 export const applies = (when: Deployment | undefined, deployment: Deployment) =>
   !when || when === deployment;
 
-export function connectionFields(manifest: WorkshopManifest, deployment: Deployment): FieldDef[] {
+export function connectionFields(manifest: WorkshopManifest, deployment: Deployment): FormField[] {
   return manifest.connections
     .filter((kind) => applies(CONNECTIONS[kind].when, deployment))
-    .flatMap((kind) => CONNECTIONS[kind].fields);
+    .flatMap((kind) => CONNECTIONS[kind].fields)
+    .map((field) => ({ ...field, found: Boolean(field.from && manifest.connections.includes(field.from)) }));
 }
+
+/** Splunk Enterprise serves Splunk Web over HTTP by default. Tokens never go there. */
+export const allowsHttp = (field: FieldDef, deployment: Deployment) =>
+  field.key === "webUrl" && deployment === "enterprise";
 
 export const SPLUNKCTL: CheckRow = {
   id: "tool:splunkctl",

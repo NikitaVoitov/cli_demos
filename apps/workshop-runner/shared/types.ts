@@ -182,6 +182,10 @@ export interface Connection {
   values: Record<string, string>;
   /** Keys of the secrets in the keychain. Their values never leave the server. */
   saved: string[];
+  /** Fields the runner couldn't find a value for, with the reason. The form shows them. */
+  ask?: Record<string, string>;
+  /** The MCP token the runner created in Splunk, and so deletes. A token the visitor entered isn't here. */
+  issued?: { id?: string; expires: string };
   /** Changes when the connection is saved, so every runner process reads the tokens again. */
   stamp?: string;
 }

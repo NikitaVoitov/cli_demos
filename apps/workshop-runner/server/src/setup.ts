@@ -7,6 +7,7 @@ import { sleep } from "./config.ts";
 import { HttpError, splunkMessage, type Reply } from "./http.ts";
 import { createHecToken, deleteHecToken, findHecToken, hecName } from "./hec.ts";
 import { hubFile } from "./hub.ts";
+import { deleteIssued } from "./mcp-token.ts";
 import { OBJECTS } from "./objects.ts";
 import { secrets } from "./secrets.ts";
 import { splunk, type Splunk } from "./splunk.ts";
@@ -264,6 +265,7 @@ export async function cleanUp(id: string) {
     gone(s.deployment === "cloud" ? await s.acs(`/indexes/${name}`, undefined, "DELETE") : await s.rest(`/services/data/indexes/${name}`, undefined, "DELETE"), `Index ${name}`);
     updateState(id, (st) => void (st.created.indexes = st.created.indexes.filter((x) => x !== name)));
   }
+  await deleteIssued(id);
   rmSync(objectsFolder(id), { recursive: true, force: true });
   resetState(id, last || undefined);
 }
