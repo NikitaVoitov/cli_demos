@@ -548,6 +548,13 @@ textarea {
 .fields span.bad {
   color: var(--error);
 }
+.fields .choice {
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+}
+.fields .choice span {
+  flex-basis: 100%;
+}
 .spin {
   color: var(--orange);
   animation: spin 1s linear infinite;

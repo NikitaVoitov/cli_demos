@@ -129,11 +129,14 @@ export const secretKey = (id: string, key: string) => `${id}:${key}`;
 export async function prefillConnection(id: string) {
   if (existsSync(connectionFile(id))) return;
   const settings = read<Settings>(settingsFile, {});
-  const old = settings.values ? { deployment: settings.deployment ?? "cloud", values: settings.values, saved: settings.saved ?? [] } : undefined;
+  const old: Connection | undefined = settings.values ? { deployment: settings.deployment ?? "cloud", values: settings.values, saved: settings.saved ?? [] } : undefined;
   const from = old ?? (settings.last ? loadConnection(settings.last) : undefined);
   if (!from) return;
   const saved: string[] = [];
+  const { issued, ...rest } = from;
   for (const key of from.saved) {
+    // Cleaning up the other workshop deletes this one, so each workshop gets its own.
+    if (key === "mcpToken" && issued) continue;
     const source = old ? key : secretKey(settings.last!, key);
     const value = await secrets.get(source);
     if (value) {
@@ -142,14 +145,14 @@ export async function prefillConnection(id: string) {
     }
     if (old) secrets.remove(source);
   }
-  saveConnection(id, { ...from, saved });
+  saveConnection(id, { ...rest, saved });
 }
 
 /** Removes the workshop's Splunk tokens from the keychain. The URLs stay. */
 export function forgetTokens(id: string) {
   const connection = loadConnection(id);
   for (const key of connection.saved) secrets.remove(secretKey(id, key));
-  saveConnection(id, { ...connection, saved: [] });
+  saveConnection(id, { ...connection, saved: [], ask: {} });
   updateState(id, (state) => {
     state.rows = {};
     state.unlocked = false;

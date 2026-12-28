@@ -83,13 +83,15 @@ const codeOf = (error: any): string => error?.cause?.code ?? error?.code ?? "";
 export const isTimeout = (error: any) => error?.name === "TimeoutError" || /TIMEOUT|ETIMEDOUT/.test(codeOf(error));
 export const isDropped = (error: any) => /ECONNRESET|UND_ERR_SOCKET|EAI_AGAIN/.test(codeOf(error));
 
+export const UNTRUSTED = "The server's certificate is not trusted by this machine.";
+
 /** Says what went wrong in words a visitor can act on, without the URL or any header. */
 export function networkReason(error: any): string {
   const code = codeOf(error);
   if (isTimeout(error)) return "No answer: the connection timed out. A firewall or allowlist may be blocking this machine.";
   if (code === "ENOTFOUND" || code === "EAI_AGAIN") return "The host name was not found. Check the URL.";
   if (code === "ECONNREFUSED") return "The connection was refused: nothing is listening on that port.";
-  if (/CERT|SELF_SIGNED|UNABLE_TO_(VERIFY|GET)/.test(code)) return "The server's certificate is not trusted by this machine.";
+  if (/CERT|SELF_SIGNED|UNABLE_TO_(VERIFY|GET)/.test(code)) return UNTRUSTED;
   if (/ERR_SSL|EPROTO/.test(code)) return "The server did not answer over HTTPS on that port.";
   if (/ECONNRESET|UND_ERR_SOCKET/.test(code)) return "The server closed the connection.";
   return `The request failed${code ? ` (${code})` : ""}.`;
@@ -98,6 +100,6 @@ export function networkReason(error: any): string {
 /** Splunk's own error text, short enough for one checklist line. */
 export function splunkMessage(reply: Reply): string {
   const text =
-    reply.json?.messages?.[0]?.text ?? reply.json?.message ?? reply.json?.text ?? reply.json?.error?.message ?? "";
+    reply.json?.messages?.[0]?.text ?? reply.json?.message ?? reply.json?.text ?? reply.json?.error?.message ?? (typeof reply.json?.error === "string" ? reply.json.error : "");
   return `HTTP ${reply.status}${text ? `: ${String(text).replace(/\s+/g, " ").slice(0, 200)}` : ""}`;
 }

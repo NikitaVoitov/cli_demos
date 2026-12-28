@@ -50,13 +50,14 @@ const endpointChecks: Record<string, (s: Splunk) => Promise<Result>> = {
     if (reply.status >= 400) throw new Failed(`Splunk Web answered HTTP ${reply.status}. Check the URL.`);
   },
   async "splunk.mcp"(s) {
+    if (!s.connected) throw new Failed(s.ask.mcpToken ?? "There is no MCP token yet. It is created when you check the connections in the wizard and the REST API accepts your Splunk token.");
     const tools = await s.listTools();
     if (!tools.some((t) => t.name === "splunk_run_query")) throw new Failed("The MCP server answers, but it has no splunk_run_query tool.");
     return { detail: `${tools.length} tools` };
   },
   async "splunk.rest"(s) {
     const reply = await s.rest("/services/server/info");
-    if (reply.status === 401) throw new Failed("The REST token was refused. It has to be a token from Settings > Tokens, and not expired.");
+    if (reply.status === 401) throw new Failed("The Splunk token was refused. It has to be a token from Settings > Tokens, and not expired.");
     if (BRIEF.includes(reply.status)) throw new Failed(GATEWAY(reply.status));
     if (!ok(reply) || !reply.json?.entry) throw new Failed(`This doesn't look like the Splunk REST API. ${splunkMessage(reply)}`);
   },
@@ -68,7 +69,7 @@ const endpointChecks: Record<string, (s: Splunk) => Promise<Result>> = {
   async "splunk.acs"(s) {
     // Setup needs this list too, and ACS answers it in about a second. Its list of indexes takes ten.
     const reply = await s.acs("/inputs/http-event-collectors?count=1");
-    if (reply.status === 401 || reply.status === 403) throw new Failed("ACS refused the REST token. Its user needs the sc_admin role.");
+    if (reply.status === 401 || reply.status === 403) throw new Failed("ACS refused the Splunk token. Its user needs the sc_admin role.");
     if (BRIEF.includes(reply.status)) throw new Failed(GATEWAY(reply.status));
     if (reply.status === 404) throw new Failed("ACS doesn't know this stack name.");
     if (!ok(reply)) throw new Failed(`ACS did not accept the request. ${splunkMessage(reply)}`);

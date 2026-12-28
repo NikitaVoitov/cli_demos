@@ -114,9 +114,10 @@ export function startJob(id: string, manifest: WorkshopManifest, kind: JobKind, 
 }
 
 function missingFields(id: string, manifest: WorkshopManifest) {
-  const { deployment, values, saved } = loadConnection(id);
+  const { deployment, values, saved, ask = {} } = loadConnection(id);
   return connectionFields(manifest, deployment)
-    .filter((f) => f.type !== "checkbox" && !(f.type === "secret" ? saved.includes(f.key) : values[f.key]))
+    // What the runner looks for itself is reported by the checks, except the visitor's trust in a certificate.
+    .filter((f) => (f.type === "checkbox" ? ask[f.key] : !f.found && !(f.type === "secret" ? saved.includes(f.key) : values[f.key])))
     .map((f) => f.label);
 }
 

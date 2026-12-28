@@ -14,15 +14,16 @@ import {
 } from "lucide-react";
 import {
   DEPLOYMENTS,
+  allowsHttp,
   buildChecklist,
   connectionFields,
   isOk,
   setupSummary,
-  type FieldDef,
+  type FormField,
 } from "../../../shared/kinds";
 import type { Connection, Progress, WorkshopManifest } from "../../../shared/types";
 import type { JobKind, Runner } from "../runner";
-import { SAMPLE_VALUES, sampleValues } from "../prototype/mock";
+import { sampleValues } from "../prototype/mock";
 
 const CLOSED = -2;
 const FORM = -1;
@@ -60,9 +61,18 @@ export default function Ready({
   const [help, setHelp] = useState(""),
     [problem, setProblem] = useState(""),
     [starting, setStarting] = useState<JobKind | "">(""),
-    [invalid, setInvalid] = useState(false);
+    [invalid, setInvalid] = useState(false),
+    [every, setEvery] = useState(false),
+    [finding, setFinding] = useState(false);
 
   const fields = connectionFields(manifest, deployment);
+  const ask = deployment === connection.deployment ? (connection.ask ?? {}) : {};
+  /** What the runner finds itself stays out of the way until it can't. */
+  const shown = [
+    ...fields.filter((f) => !f.found),
+    ...fields.filter((f) => f.found && (every || ask[f.key])),
+  ];
+  const creates = fields.some((f) => f.key === "mcpToken" && f.found);
   const groups = buildChecklist(manifest, deployment);
   // The first rows show as running from the click on, before the runner has answered.
   const first =
@@ -122,13 +132,14 @@ export default function Ready({
     setOpen(FORM);
     setInvalid(false);
   }
-  const isSaved = (field: FieldDef) =>
+  const isSaved = (field: FormField) =>
     connection.saved.includes(field.key) && deployment === connection.deployment;
-  function valid(field: FieldDef) {
+  function valid(field: FormField) {
     const v = (values[field.key] ?? "").trim();
-    if (field.type === "checkbox") return true;
+    if (field.type === "checkbox" || (field.found && !v)) return true;
     if (field.type === "secret" && isSaved(field)) return true;
-    return field.type === "url" ? /^https:\/\/[^\s/]+/.test(v) : !!v;
+    if (field.type !== "url") return !!v;
+    return (allowsHttp(field, deployment) ? /^https?:\/\/[^\s/]+/ : /^https:\/\/[^\s/]+/).test(v);
   }
   async function job(kind: JobKind) {
     setStarting(kind);
@@ -145,31 +156,39 @@ export default function Ready({
     onBegin();
     if (!fields.every(valid)) {
       setInvalid(true);
+      // The wrong value is in a field that isn’t shown.
+      if (shown.every(valid)) setEvery(true);
       setOpen(FORM);
       return;
     }
     setStarting("check");
+    setFinding(true);
+    let saved: Connection;
     try {
-      await runner.saveConnection({ deployment, values });
+      // A found value goes along only when the visitor changed it, so the runner can correct the others.
+      const before = deployment === connection.deployment ? connection.values : {};
+      const own = fields.filter((f) => !f.found || (values[f.key] ?? "") !== (before[f.key] ?? ""));
+      saved = await runner.saveConnection({
+        deployment,
+        values: Object.fromEntries(own.map((f) => [f.key, values[f.key] ?? ""])),
+      });
     } catch (error) {
       setStarting("");
       setProblem((error as Error).message);
       return;
+    } finally {
+      setFinding(false);
     }
     // Tokens leave the page as soon as the runner has them.
-    const secrets = fields.filter((f) => f.type === "secret").map((f) => f.key);
-    const kept = runner.live
-      ? Object.fromEntries(Object.entries(values).filter(([key]) => !secrets.includes(key)))
-      : values;
-    setValues(kept);
-    change(
-      {},
-      {
-        deployment,
-        values: kept,
-        saved: runner.live ? [...new Set([...connection.saved, ...secrets])] : [],
-      },
-    );
+    setValues(saved.values);
+    change({}, saved);
+    if (saved.ask?.trustTls) {
+      // The visitor decides about the certificate before a token goes to this server.
+      setStarting("");
+      setDirty(true);
+      setOpen(FORM);
+      return;
+    }
     setDirty(false);
     await job("check");
   }
@@ -206,14 +225,16 @@ export default function Ready({
       {busy && (
         <Working
           what={
-            progress.job === "cleanup"
-              ? "Deleting what the workshop created"
-              : running.length
-                ? running[0].doing === "Checking"
-                  ? `Checking ${running.map((r) => r.title).join(", ")}`
-                  : // "Create 4 indexes" becomes "Creating 4 indexes".
-                    running[0].title.replace(/^\S+/, running[0].doing)
-                : "Getting started"
+            finding
+              ? "Finding your Splunk’s addresses"
+              : progress.job === "cleanup"
+                ? "Deleting what the workshop created"
+                : running.length
+                  ? running[0].doing === "Checking"
+                    ? `Checking ${running.map((r) => r.title).join(", ")}`
+                    : // "Create 4 indexes" becomes "Creating 4 indexes".
+                      running[0].title.replace(/^\S+/, running[0].doing)
+                  : "Getting started"
           }
         />
       )}
@@ -239,7 +260,7 @@ export default function Ready({
                     onChange={() => {
                       reset();
                       setDeployment(d);
-                      setValues({});
+                      setValues(d === connection.deployment ? connection.values : {});
                     }}
                   />
                   {d === "enterprise" ? <Server /> : <Cloud />}
@@ -259,9 +280,9 @@ export default function Ready({
               )}
             </div>
             <div className="fields">
-              {fields.map((field) =>
+              {shown.map((field) =>
                 field.type === "checkbox" ? (
-                  <label key={field.key}>
+                  <label key={field.key} className="choice">
                     <input
                       type="checkbox"
                       checked={values[field.key] === "true"}
@@ -274,6 +295,7 @@ export default function Ready({
                       }}
                     />
                     {field.label}
+                    {ask[field.key] && <span className="bad">{ask[field.key]}</span>}
                   </label>
                 ) : (
                   <label key={field.key}>
@@ -284,9 +306,11 @@ export default function Ready({
                       placeholder={
                         field.type === "secret" && isSaved(field)
                           ? "Saved in your keychain"
-                          : runner.live && field.type === "secret"
-                            ? ""
-                            : SAMPLE_VALUES[field.key]
+                          : field.found
+                            ? "Found automatically"
+                            : runner.live && field.type === "secret"
+                              ? ""
+                              : sampleValues(deployment)[field.key]
                       }
                       value={values[field.key] ?? ""}
                       aria-invalid={invalid && !valid(field)}
@@ -318,18 +342,28 @@ export default function Ready({
                     />
                     {invalid && !valid(field) && (
                       <span className="bad">
-                        {field.type === "url" ? "Enter an HTTPS URL" : "Required"}
+                        {field.type !== "url"
+                          ? "Required"
+                          : allowsHttp(field, deployment)
+                            ? "Enter a URL"
+                            : "Enter an HTTPS URL"}
                       </span>
                     )}
+                    {ask[field.key] && <span className="bad">{ask[field.key]}</span>}
                     {field.hint && <span>{field.hint}</span>}
                   </label>
                 ),
               )}
             </div>
+            {fields.some((f) => f.found) && (
+              <button className="link" aria-expanded={every} onClick={() => setEvery(!every)}>
+                {every ? "Show fewer settings" : "Show all connection settings"}
+              </button>
+            )}
             <p>
               <LockKeyhole />
               {runner.live
-                ? "Tokens are stored in your system keychain and never sent to the chat. Use tokens that expire in a few days."
+                ? `Tokens are stored in your system keychain and never sent to the chat. Use a token that expires in a few days.${creates ? " With it, the extension creates an MCP token for Claude’s searches. It expires in 7 days, and Clean up deletes it." : ""}`
                 : "Prototype only. Use sample tokens, not real credentials."}
             </p>
             {runner.live && connection.saved.length > 0 && (
@@ -451,6 +485,11 @@ export default function Ready({
                                 How do I fix this?
                               </button>
                               <button onClick={next}>Check again</button>
+                              {i === 0 && (
+                                <button onClick={() => setOpen(FORM)}>
+                                  Edit connection details
+                                </button>
+                              )}
                             </div>
                             {help === id && (
                               <div className="notice">

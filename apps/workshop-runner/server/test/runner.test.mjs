@@ -201,6 +201,7 @@ test("failed requirements say what is wrong", async (t) => {
   assert.deepEqual(failed(p).map(([id]) => id).sort(), ["requirement:admin-role", "requirement:ai-toolkit", "requirement:psc", "requirement:splunk-mcp-server"]);
   assert.match(p.rows["requirement:splunk-mcp-server"].detail, /2\.0\.3.*2\.1/);
   assert.match((await runner.call("workshop_setup")).text, /have to pass before setup/);
+  splunk.state.faults.refuseMcpToken = true;
   await save({ mcpToken: "regular-token" });
   p = await runner.job("check");
   assert.match(p.rows["endpoint:splunk.mcp"].detail, /encrypted token/);
@@ -212,11 +213,11 @@ test("failed requirements say what is wrong", async (t) => {
 
 test("a self-signed certificate is refused until the visitor trusts it", async (t) => {
   const { runner, save } = await open(t, { cloud: false }, { env: { NODE_EXTRA_CA_CERTS: "" } });
-  await save({ trustTls: "false" });
-  let p = await runner.job("check");
-  assert.match(p.rows["endpoint:splunk.rest"].detail, /not trusted/);
+  const { ask } = (await save({ trustTls: "false" })).structuredContent;
+  assert.deepEqual(Object.keys(ask), ["trustTls"]);
+  assert.match((await runner.call("wizard_run_checks")).text, /missing: Trust this host/);
   await save({ trustTls: "true" });
-  p = await runner.job("check");
+  const p = await runner.job("check");
   assert.deepEqual(failed(p), []);
 });
 
@@ -257,6 +258,119 @@ test("steps move from the chat and from the wizard", async (t) => {
   assert.equal((await runner.call("workshop_show_step")).structuredContent.view, "card");
   for (let i = 0; i < 3; i++) await runner.call("workshop_set_step", { status: "done" });
   assert.match((await runner.call("workshop_status")).text, /2\. Find the accounts: Skipped/);
+});
+
+/** A Splunk under real host names, and a runner that knows only what the visitor enters. */
+async function visit(t, { options, hosts, home }) {
+  const splunk = await mockSplunk(options);
+  const port = new URL(splunk.base).port;
+  const runner = await startRunner({ hub: hub.url, splunk, home, routes: Object.fromEntries(hosts.map((h) => [h, port])) });
+  t.after(async () => (await runner.close(), await splunk.close()));
+  await runner.call("workshop_start", { workshop: ID });
+  const deployment = options?.cloud === false ? "enterprise" : "cloud";
+  const save = async (values) => {
+    const reply = await runner.call("wizard_save_connection", { deployment, values });
+    assert.ok(!reply.isError, reply.text);
+    return reply.structuredContent;
+  };
+  return { splunk, runner, save, port };
+}
+const STACK = ["teststack.splunkcloud.com:443", "teststack.splunkcloud.com:8089"];
+
+test("Cloud: the Splunk Web address and one token are enough", async (t) => {
+  const { splunk, runner, save } = await visit(t, { hosts: [...STACK, "http-inputs-teststack.splunkcloud.com:443"] });
+  const found = await save({ webUrl: "https://teststack.splunkcloud.com/en-US/app/search/search?q=x", restToken: TOKENS.rest });
+  assert.deepEqual(found.values, {
+    webUrl: "https://teststack.splunkcloud.com",
+    stack: "teststack",
+    restUrl: "https://teststack.splunkcloud.com:8089",
+    mcpUrl: "https://teststack.splunkcloud.com:8089/services/mcp",
+    hecUrl: "https://http-inputs-teststack.splunkcloud.com",
+  });
+  assert.deepEqual([found.ask, found.saved.sort()], [{}, ["mcpToken", "restToken"]]);
+  assert.deepEqual(failed(await runner.job("check")), []);
+  assert.equal((await runner.job("setup")).unlocked, true);
+  await runner.call("workshop_find_skills");
+  assert.ok(!(await runner.call("splunk_mcp_run_query", { skills: [], title: "Test", query: "a" })).isError);
+
+  // A token that works stays; one that was deleted, or is about to expire, is replaced.
+  await save({ webUrl: "https://teststack.splunkcloud.com" });
+  assert.equal(splunk.state.mcpTokensMade, 1);
+  splunk.state.mcpTokens.delete("id/1");
+  assert.match((await runner.job("check")).rows["endpoint:splunk.mcp"].detail, /expired or was deleted/);
+  await save({ webUrl: "https://teststack.splunkcloud.com" });
+  assert.deepEqual(failed(await runner.job("check")), []);
+  const file = path.join(runner.home, ID, "connection.json");
+  const saved = JSON.parse(readFileSync(file, "utf8"));
+  writeFileSync(file, JSON.stringify({ ...saved, issued: { ...saved.issued, expires: new Date(Date.now() + 3_600_000).toISOString() } }));
+  await save({ webUrl: "https://teststack.splunkcloud.com" });
+  assert.deepEqual([...splunk.state.mcpTokens.keys()], ["someone-elses", "id/3"]);
+  const everything = files(runner.home).map((f) => readFileSync(f, "latin1")).join("\n");
+  assert.ok(!everything.includes("made-mcp-token") && !everything.includes(TOKENS.rest));
+
+  await runner.job("cleanup");
+  assert.deepEqual([...splunk.state.mcpTokens.keys()], ["someone-elses"], "cleanup deletes the token it made, and no other");
+  assert.match((await runner.job("check")).rows["endpoint:splunk.mcp"].detail, /no MCP token yet/);
+  await save({ webUrl: "https://teststack.splunkcloud.com" });
+  assert.deepEqual(failed(await runner.job("check")), []);
+  await runner.call("wizard_forget_tokens");
+  assert.deepEqual([...splunk.state.mcpTokens.keys()], ["someone-elses"]);
+});
+
+test("a search head with its own name, and the other form of the HEC address", async (t) => {
+  for (const serverName of ["sh-i-1.teststack.splunkcloud.com", "sh1"]) {
+    const { save } = await visit(t, { options: { serverName }, hosts: ["es-teststack.splunkcloud.com:8089", "http-inputs.teststack.splunkcloud.com:443"] });
+    const { values, ask } = await save({ webUrl: "https://es-teststack.splunkcloud.com", restToken: TOKENS.rest });
+    assert.deepEqual([values.stack, values.hecUrl, ask], ["teststack", "https://http-inputs.teststack.splunkcloud.com", {}]);
+  }
+});
+
+test("Enterprise: only what can't be found is asked for, and a corrected value is kept", async (t) => {
+  const { splunk, runner, save, port } = await visit(t, { options: { cloud: false }, hosts: ["splunk.example:9089"] });
+  const webUrl = "http://splunk.example:8000";
+  let { values, ask } = await save({ webUrl, restToken: TOKENS.rest });
+  assert.deepEqual(Object.keys(ask).sort(), ["hecUrl", "mcpUrl", "restUrl"]);
+  assert.match(ask.restUrl, /refused/);
+  assert.deepEqual([values.restUrl, splunk.state.mcpTokensMade], ["https://splunk.example:8089", 0]);
+
+  ({ values, ask } = await save({ webUrl, restUrl: "https://splunk.example:9089" }));
+  assert.deepEqual([values.mcpUrl, Object.keys(ask)], ["https://splunk.example:9089/services/mcp", ["hecUrl"]], "the MCP address follows");
+  ({ values, ask } = await save({ webUrl, hecUrl: `https://localhost:${port}` }));
+  assert.deepEqual([values.restUrl, ask], ["https://splunk.example:9089", {}]);
+  assert.deepEqual(failed(await runner.job("check")).map(([id]) => id), ["endpoint:splunk"], "nothing listens on the web port here");
+  // Emptying a field means finding the value again.
+  assert.deepEqual(Object.keys((await save({ webUrl, restUrl: "" })).ask), ["restUrl"]);
+});
+
+test("no token is sent to a server with an unknown certificate until the visitor trusts it", async (t) => {
+  const splunk = await mockSplunk({ cloud: false });
+  const port = new URL(splunk.base).port;
+  const runner = await startRunner({ hub: hub.url, splunk, env: { NODE_EXTRA_CA_CERTS: "" }, routes: { "splunk.example:8089": port, "splunk.example:8088": port } });
+  t.after(async () => (await runner.close(), await splunk.close()));
+  await runner.call("workshop_start", { workshop: ID });
+  const save = async (values) => (await runner.call("wizard_save_connection", { deployment: "enterprise", values: { webUrl: "https://splunk.example", ...values } })).structuredContent;
+  assert.deepEqual(Object.keys((await save({ restToken: TOKENS.rest })).ask), ["trustTls"]);
+  assert.equal(splunk.state.mcpTokensMade, 0);
+  const { ask, saved } = await save({ trustTls: "true" });
+  assert.deepEqual([ask, saved.sort(), splunk.state.mcpTokensMade], [{}, ["mcpToken", "restToken"], 1]);
+});
+
+test("when Splunk doesn't create an MCP token, the visitor enters one, and it stays theirs", async (t) => {
+  const { splunk, runner, save } = await visit(t, { hosts: [...STACK, "http-inputs-teststack.splunkcloud.com:443"] });
+  splunk.state.faults.refuseMcpToken = true;
+  const webUrl = "https://teststack.splunkcloud.com";
+  assert.match((await save({ webUrl, restToken: TOKENS.rest })).ask.mcpToken, /HTTP 403: no encryption key\)\. Create one/);
+  assert.match((await runner.job("check")).rows["endpoint:splunk.mcp"].detail, /no encryption key/);
+  const { ask, issued } = await save({ webUrl, mcpToken: TOKENS.mcp });
+  assert.deepEqual([ask, issued], [{}, undefined]);
+  assert.deepEqual(failed(await runner.job("check")), []);
+  await runner.job("cleanup");
+  assert.deepEqual(failed(await runner.job("check")), [], "cleanup keeps the visitor's own token");
+  // A token Splunk refuses creates nothing and says so in the REST row.
+  splunk.state.faults.refuseMcpToken = false;
+  assert.deepEqual((await save({ webUrl, restToken: "wrong" })).ask, {});
+  assert.match((await runner.job("check")).rows["endpoint:splunk.rest"].detail, /Splunk token was refused/);
+  assert.equal(splunk.state.mcpTokensMade, 0);
 });
 
 test("the workshop can't move to another Splunk while it is set up", async (t) => {
@@ -454,7 +568,7 @@ test("a token changed or forgotten in one process is not used by another", async
   assert.equal(await two.get("t", "s3"), null);
 });
 
-test("an install opens the demo site once per version, and only when it can be reached", async () => {
+test("an install opens the demo site once per version, and only when it can be reached", async (t) => {
   const { chmodSync, mkdtempSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const dir = mkdtempSync(path.join(tmpdir(), "browser-"));
@@ -462,10 +576,17 @@ test("an install opens the demo site once per version, and only when it can be r
   writeFileSync(browser, `#!/bin/sh\necho "$1" >> "${log}"\n`);
   chmodSync(browser, 0o755);
   const home = mkdtempSync(path.join(tmpdir(), "workshops-"));
-  const start = (url) => startRunner({ hub: url, home, env: { WORKSHOP_BROWSER: browser } });
-  const opened = async () => {
+  const start = async (url) => {
+    const runner = await startRunner({ hub: url, home, env: { WORKSHOP_BROWSER: browser } });
+    t.after(() => runner.close());
+    return runner;
+  };
+  // Waits for the pages that should open, then a little longer for any that shouldn't.
+  const opened = async (count = 0) => {
+    const pages = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []);
+    for (let i = 0; i < 100 && pages().length < count; i++) await new Promise((done) => setTimeout(done, 100));
     await new Promise((done) => setTimeout(done, 700));
-    return existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
+    return pages();
   };
   const offline = await start("http://localhost:1");
   assert.deepEqual(await opened(), []);
@@ -473,15 +594,15 @@ test("an install opens the demo site once per version, and only when it can be r
   // Two processes at once, as Claude Desktop does, and a later start.
   const both = await Promise.all([start(hub.url), start(hub.url)]);
   const { version } = both[0].client.getServerVersion();
-  assert.deepEqual(await opened(), [`${hub.url}/?extension=${version}`]);
+  assert.deepEqual(await opened(1), [`${hub.url}/?extension=${version}`]);
   await Promise.all(both.map((r) => r.close()));
   const later = await start(hub.url);
-  assert.equal((await opened()).length, 1);
+  assert.equal((await opened(1)).length, 1);
   await later.close();
   // The same version built for another site is announced there too.
   const other = await mockHub();
   const elsewhere = await start(other.url);
-  assert.deepEqual((await opened())[1], `${other.url}/?extension=${version}`);
+  assert.deepEqual((await opened(2))[1], `${other.url}/?extension=${version}`);
   await elsewhere.close();
   other.close();
 });
@@ -551,14 +672,14 @@ test("tokens can be forgotten, on their own or after cleanup", async (t) => {
   const view = async () => (await runner.call("wizard_get_view")).structuredContent;
   assert.deepEqual((await view()).connection.saved, []);
   assert.ok((await view()).connection.values.restUrl, "the addresses stay");
-  assert.match((await runner.call("wizard_run_checks")).text, /missing: MCP token, REST token/);
+  assert.match((await runner.call("wizard_run_checks")).text, /missing: Splunk token/);
 
   await save();
   await runner.job("check");
   await runner.job("setup");
   await runner.call("wizard_forget_tokens");
   assert.equal((await runner.progress()).unlocked, false);
-  assert.match((await runner.call("wizard_clean_up", { forget_tokens: true })).text, /missing: MCP token, REST token/, "cleaning up needs the tokens");
+  assert.match((await runner.call("wizard_clean_up", { forget_tokens: true })).text, /missing: Splunk token/, "cleaning up needs the tokens");
 });
 
 test("a connection saved by runner 0.1 moves to its workshop", async () => {
