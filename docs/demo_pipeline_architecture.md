@@ -130,7 +130,7 @@ Keep these UI capabilities in the MVP:
 - **Header and title.** Splunk branding, “Agentic CLI Demos,” selected demo title, and the outlined “Get splunkctl” action.
 - **Demo drawer.** The stage always uses the full page width. A **Demos** button beside the title (showing the result count and an active-filter badge) opens a left overlay drawer that never moves the players. The drawer holds category pills, collapsible facet groups, removable active-filter pills with **Clear all**, and the demo cards. Picking a demo closes the drawer and returns focus to the button. On narrow screens the drawer is full-width.
 - **Categories.** Single-select category pills with counts, including **All**, inside the drawer.
-- **Filters.** Agent, Technologies, and Splunk facet groups inside the drawer, each showing how many of its values are selected.
+- **Filters.** Agent, Technologies, and Splunk facet groups inside the drawer, each showing how many of its values are selected. **With workshop** beside the result count keeps only the demos that have a `workshop.yaml`; their cards carry a **Workshop** label. Both are hidden until the workshop runner is packed.
 - **Facet behavior.** Values within one facet group are ORed; groups and the selected category are ANDed. Counts are computed from the local catalog after search, category, and the other facet groups are applied, so a group doesn't hide alternatives merely because one of its own values is selected. Zero-count options are disabled.
 - **Use-case list.** Cards in the drawer with title and chips, a selected state, and a result count. There is no persistent sidebar or collapsed rail; this supersedes the list column and rail in the mockups.
 - **Stage.** Fixed terminal/Splunk Web split for CE-01, terminal-only stage for metadata-only entries if they are previewed.
@@ -163,12 +163,7 @@ Minimum semantic tokens include background, surface, elevated surface, foregroun
 
 Because the prototype is intended for Splunk.com, brand alignment is an MVP acceptance requirement, not a post-launch polish task.
 
-**Sources of truth, in priority order:**
-
-1. [Splunk Web UI Library in Figma](https://www.figma.com/design/MciFxhR8kNLzTh6v9sId52/Splunk-Web-UI-Library?node-id=1723-1839&p=f&t=fCAQm1u4MlTEvjya-0) for SDS-Web foundations, semantic theme variables, typography styles, components, patterns, and responsive behavior.
-2. [Splunk Brand Styles Library in Figma](https://www.figma.com/design/DWGECBYKFNmGrQfoxa4yot/Splunk-Brand-Styles-Library?node-id=1612-1233&p=f&t=fCAQm1u4MlTEvjya-0) for the approved logo lockups, primitive brand palette, sizing scale, and decorative brand treatments.
-3. The local [Splunk Design System for Web](../brand/Splunk%20Design%20System%20for%20Web.md), [Design Overview](../brand/Design%20Overview.md), [Accessibility](../brand/Accessibility.md), and [voice and tone](../brand/%20Splunk%20Marketing%20Style%20Guide.md) guidance.
-4. `design/mockups/current/` for this product's layout and interaction intent.
+Use the design contract below for semantic theme variables, typography, component states, responsive behavior, logo use, and accessibility. The mockups document layout and interaction intent.
 
 If a mockup value conflicts with a current SDS-Web token or component specification, SDS-Web wins. The mockups are not a token source, and neither Tailwind nor shadcn defaults may override the Splunk system.
 
@@ -230,7 +225,7 @@ The visual style name does not determine the HTML element: the demo title remain
 | Commands and JSON in Transcript | custom pre/code block with copy Button | Code Snippet |
 | Every interactive element | Radix focus management plus app token | Focus states |
 
-Consult those named pages in the [Splunk Web UI Library](https://www.figma.com/design/MciFxhR8kNLzTh6v9sId52/Splunk-Web-UI-Library?node-id=1723-1839&p=f&t=fCAQm1u4MlTEvjya-0) while implementing. Do not assume a shadcn component's default padding, radius, focus ring, hover state, or disabled state is SDS-compliant.
+Use the mappings above when implementing. Do not assume a shadcn component's default padding, radius, focus ring, hover state, or disabled state meets the design contract.
 
 **Accessibility requirements from the Splunk.com guidance:**
 
@@ -979,7 +974,7 @@ stateDiagram-v2
 
 ### 9.3 Design tokens (Splunk.com)
 
-The token contract is defined in [§0.7.1](#071-splunkcom-design-system-contract) and applies to the target runtime too. The authoritative sources are the [Splunk Web UI Library](https://www.figma.com/design/MciFxhR8kNLzTh6v9sId52/Splunk-Web-UI-Library?node-id=1723-1839&p=f&t=fCAQm1u4MlTEvjya-0) and [Splunk Brand Styles Library](https://www.figma.com/design/DWGECBYKFNmGrQfoxa4yot/Splunk-Brand-Styles-Library?node-id=1612-1233&p=f&t=fCAQm1u4MlTEvjya-0), not hardcoded values copied from the mockups.
+The token contract in [§0.7.1](#071-splunkcom-design-system-contract) applies to the target runtime too. Use its semantic tokens rather than hardcoding values copied from the mockups.
 
 | Purpose | Source |
 |---|---|

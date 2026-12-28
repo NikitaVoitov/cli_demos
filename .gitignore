@@ -49,3 +49,6 @@ __pycache__/
 
 # JupyterLab collaboration state when it runs from the repo root
 .jupyter_ystore.db
+
+# Source material for workshops; what is published is under scenarios/
+/workshops/

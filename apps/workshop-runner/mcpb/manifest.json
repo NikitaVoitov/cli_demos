@@ -1,0 +1,40 @@
+{
+  "manifest_version": "0.3",
+  "name": "splunk-workshop-runner",
+  "display_name": "Splunk Workshop Runner",
+  "version": "0.0.0",
+  "description": "Run Splunk demos as hands-on workshops in your own Splunk, with Claude as your guide.",
+  "long_description": "Watch a demo on Headless Splunk Demos (https://splk.headless.colide.ai), then do it yourself: the same story, in your own Splunk, with sample data and Claude beside you.\n\nHow to run a demo as a workshop\nStep 1. Open https://splk.headless.colide.ai and choose a demo.\nStep 2. Select Start workshop. Claude opens with the request filled in. Send it.\nStep 3. Connect your Splunk Cloud or Splunk Enterprise. The workshop checks that it is ready and loads the sample data.\nStep 4. Follow the steps at your own pace. Ask Claude for a hint, or to do a step for you.\nStep 5. Select Clean up when you finish. It removes what the workshop added to your Splunk.\n\nAfter an install or update, the demo site opens once in your browser, so it knows the extension is ready.\nYou need a Splunk where you can create indexes and tokens. Your Splunk tokens are kept in this computer's keychain.",
+  "author": {
+    "name": "Headless Splunk Demos",
+    "url": "https://splk.headless.colide.ai"
+  },
+  "homepage": "https://splk.headless.colide.ai",
+  "icon": "icon.png",
+  "keywords": [
+    "splunk",
+    "workshop",
+    "demo",
+    "security",
+    "observability"
+  ],
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/server/index.js"
+      ]
+    }
+  },
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "win32"
+    ],
+    "runtimes": {
+      "node": ">=20.0.0"
+    }
+  }
+}

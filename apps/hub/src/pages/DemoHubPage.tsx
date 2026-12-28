@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DemoDrawer } from '@/features/catalog'
 import { EvidenceLine, Stage } from '@/features/stage'
+import { WorkshopBar } from '@/features/workshop'
 import { MainLayout } from '@/layout/MainLayout'
 import { getDemo } from '@/lib/content'
 import { useCatalogStore } from '@/store/useCatalogStore'
@@ -26,6 +27,7 @@ export function DemoHubPage() {
         {entry && (
           <section aria-label={`${entry.content.title} demo`}>
             <Stage key={entry.id} entry={entry} />
+            <WorkshopBar key={`${entry.id}-workshop`} demoId={entry.id} />
             {entry.playable && (
               <Tabs defaultValue="how" className="mt-3 gap-0">
                 <TabsList variant="line" className="h-auto gap-6 border-b border-border-subtle p-0">

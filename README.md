@@ -58,6 +58,7 @@ need a new capture. Chapter IDs must match in both. Everything under `scenarios/
 | `recorder/` | Capture-home config: client templates and gated wrappers, `hints/`, `voice.yaml` (house voice) |
 | `scripts/` | Capture environment (`ce01_capture.py`), stack profiles, data seeders, screenshot/login helpers, `doctor.py` |
 | `apps/hub/` | Vite + React + Tailwind app that plays the demos; CI deploys it on every push to `main` |
+| `apps/workshop-runner/` | The Claude Desktop extension (`.mcpb`) that runs a demo as a hands-on workshop in the visitor's own Splunk. A demo has a workshop when its folder has a `workshop.yaml` |
 | `docs/` | Architecture and use-case matrix (other files are local notes and git-ignored) |
 | `.captures/` | Raw takes, secrets, Python venv. **Git-ignored; never commit from it** |
 
@@ -93,12 +94,13 @@ built yet (architecture doc §8–13): R2 for video and audio, Analytics Engine,
 stack, macOS, and a signed-in client); CI checks and ships what is committed.
 
 1. **Test** (every branch): `pipeline.narrate --check` for each recorded scenario (audio and captions match the text,
-   chapter times, and voice), hub lint and type-check, the n8n canvas snapshot (cached, rebuilt with Docker when its
+   chapter times, and voice), hub lint and type-check, the workshop extension (built for the live site and tested
+   against a mock Splunk), the n8n canvas snapshot (cached, rebuilt with Docker when its
    inputs change), and `npm run build` (this validates every scenario's content and chapter IDs). The workflow-canvas
    browser check against the hub's fixture scenario runs only when `apps/hub/` or the n8n snapshot inputs changed, so a
    push that only touches demos skips it.
 2. **Deploy** (`main` only, after a green test): deploys the exact build that was tested with `wrangler deploy`, then
-   checks that the live site and the n8n canvas answer. Deploys run one at a time.
+   checks that the live site and the n8n canvas answer and that the workshop files are the ones that were built. Deploys run one at a time.
 
 Open a PR from a branch, let CI go green, and merge: the merge deploys. One-time setup for the repo owner: create a
 Cloudflare API token from the **Edit Cloudflare Workers** template (include the zone of the custom domain) and add it,
@@ -163,6 +165,13 @@ needs Docker, ~30 MB, git-ignored), then run it:
 ```sh
 .captures/venv/bin/python scripts/n8n_preview_snapshot.py
 cd apps/hub && npm run dev
+```
+
+The **Try it yourself** bar and the **With workshop** filter appear once the workshop extension is packed. This build reads
+its workshops from `http://localhost:5173`:
+
+```sh
+cd apps/workshop-runner && npm run setup && npm run pack
 ```
 
 ## Author a demo with an agent

@@ -1,6 +1,7 @@
-import { Play } from 'lucide-react'
+import { GraduationCap, Play } from 'lucide-react'
 import { Tag } from '@/components/shared/Tag'
 import { PERSONAS } from '@/constants/taxonomy'
+import { hasWorkshop } from '@/features/workshop/utils/workshops'
 import { cn } from '@/lib/utils'
 import type { DemoEntry } from '@/types/content.types'
 
@@ -11,6 +12,7 @@ interface DemoCardProps {
 }
 
 export function DemoCard({ entry, selected, onSelect }: DemoCardProps) {
+  const workshop = hasWorkshop(entry.id)
   return (
     <button
       type="button"
@@ -32,14 +34,24 @@ export function DemoCard({ entry, selected, onSelect }: DemoCardProps) {
           </span>
         )}
       </span>
-      {entry.facets.persona.length > 0 && (
-        <span className="flex flex-wrap gap-1.5">
-          <span className="sr-only">For </span>
-          {entry.facets.persona.map((value) => (
-            <Tag key={value} kind="persona" title={PERSONAS[value]}>
-              {value}
-            </Tag>
-          ))}
+      {(entry.facets.persona.length > 0 || workshop) && (
+        <span className="flex items-start justify-between gap-3">
+          {entry.facets.persona.length > 0 && (
+            <span className="flex flex-wrap gap-1.5">
+              <span className="sr-only">For </span>
+              {entry.facets.persona.map((value) => (
+                <Tag key={value} kind="persona" title={PERSONAS[value]}>
+                  {value}
+                </Tag>
+              ))}
+            </span>
+          )}
+          {workshop && (
+            <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 py-1 text-tag text-muted-foreground">
+              <GraduationCap aria-hidden className="size-4" />
+              Workshop
+            </span>
+          )}
         </span>
       )}
       {/* Agent first, then the Splunk pieces, then third-party tools, then status. */}
