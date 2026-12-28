@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { PanelLeftOpen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { useCatalogStore } from '@/store/useCatalogStore'
 import { useCatalogView } from '../../hooks/useCatalogView'
@@ -11,9 +12,12 @@ import { FacetGroups } from '../FacetGroups/FacetGroups'
 
 export function DemoDrawer() {
   const [open, setOpen] = useState(false)
+  const workshopFilter = useId()
   const selectedId = useCatalogStore((state) => state.selectedId)
   const select = useCatalogStore((state) => state.select)
-  const { results, total, activeFilters } = useCatalogView()
+  const withWorkshop = useCatalogStore((state) => state.withWorkshop)
+  const setWithWorkshop = useCatalogStore((state) => state.setWithWorkshop)
+  const { results, total, activeFilters, workshopCount, hasWorkshops } = useCatalogView()
 
   const triggerLabel = `Browse demos, ${results.length} of ${total} shown${
     activeFilters ? `, ${activeFilters} ${activeFilters === 1 ? 'filter' : 'filters'} active` : ''
@@ -52,9 +56,27 @@ export function DemoDrawer() {
           <ActiveFilters />
 
           <section aria-labelledby="drawer-results" className="flex flex-col gap-2.5">
-            <h3 id="drawer-results" className="text-tag tracking-wider text-muted-foreground uppercase">
-              {results.length} {results.length === 1 ? 'demo' : 'demos'}
-            </h3>
+            <div className="flex items-center justify-between gap-3">
+              <h3 id="drawer-results" className="text-tag tracking-wider text-muted-foreground uppercase">
+                {results.length} {results.length === 1 ? 'demo' : 'demos'}
+              </h3>
+              {hasWorkshops && (
+                <label
+                  htmlFor={workshopFilter}
+                  className="flex cursor-pointer items-center gap-2 py-1 text-[14px] leading-5 has-disabled:cursor-not-allowed has-disabled:text-muted-foreground"
+                >
+                  <Checkbox
+                    id={workshopFilter}
+                    checked={withWorkshop}
+                    disabled={workshopCount === 0 && !withWorkshop}
+                    onCheckedChange={(on) => setWithWorkshop(on === true)}
+                  />
+                  <span>
+                    With workshop <span className="text-muted-foreground">({workshopCount})</span>
+                  </span>
+                </label>
+              )}
+            </div>
             <p role="status" className="sr-only">
               {results.length} {results.length === 1 ? 'demo matches' : 'demos match'}
             </p>

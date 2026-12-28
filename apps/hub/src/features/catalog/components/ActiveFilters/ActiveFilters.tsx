@@ -6,21 +6,26 @@ import { useCatalogView } from '../../hooks/useCatalogView'
 
 export function ActiveFilters() {
   const facets = useCatalogStore((state) => state.facets)
+  const withWorkshop = useCatalogStore((state) => state.withWorkshop)
+  const setWithWorkshop = useCatalogStore((state) => state.setWithWorkshop)
   const toggleFacet = useCatalogStore((state) => state.toggleFacet)
   const clearFilters = useCatalogStore((state) => state.clearFilters)
   const { activeFilters } = useCatalogView()
-  const chips = FACET_GROUPS.flatMap((group) => facets[group.id].map((value) => ({ group: group.id, value })))
+  const chips = FACET_GROUPS.flatMap((group) =>
+    facets[group.id].map((value) => ({ key: `${group.id}:${value}`, value, remove: () => toggleFacet(group.id, value) })),
+  )
+  if (withWorkshop) chips.push({ key: 'workshop', value: 'With workshop', remove: () => setWithWorkshop(false) })
 
   if (activeFilters === 0) return null
 
   return (
     <div className="flex flex-wrap items-center gap-2">
       <ul aria-label="Active filters" className="contents">
-        {chips.map(({ group, value }) => (
-          <li key={`${group}:${value}`}>
+        {chips.map(({ key, value, remove }) => (
+          <li key={key}>
             <button
               type="button"
-              onClick={() => toggleFacet(group, value)}
+              onClick={remove}
               aria-label={`Remove filter ${value}`}
               className="inline-flex h-7 items-center gap-1.5 rounded-sm bg-muted px-2.5 text-[13px] text-foreground hover:bg-secondary-hover"
             >

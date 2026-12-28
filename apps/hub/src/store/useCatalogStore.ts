@@ -7,6 +7,7 @@ interface CatalogState extends CatalogFilters {
   selectedId: string | undefined
   setCategory: (category: string | null) => void
   toggleFacet: (group: FacetGroupId, value: string) => void
+  setWithWorkshop: (on: boolean) => void
   clearFilters: () => void
   select: (id: string) => void
 }
@@ -14,6 +15,7 @@ interface CatalogState extends CatalogFilters {
 export const useCatalogStore = create<CatalogState>((set) => ({
   category: null,
   facets: EMPTY_FACETS,
+  withWorkshop: false,
   selectedId: DEFAULT_DEMO_ID,
   setCategory: (category) => set({ category }),
   toggleFacet: (group, value) =>
@@ -22,6 +24,7 @@ export const useCatalogStore = create<CatalogState>((set) => ({
       const next = current.includes(value) ? current.filter((v) => v !== value) : [...current, value]
       return { facets: { ...state.facets, [group]: next } }
     }),
-  clearFilters: () => set({ facets: EMPTY_FACETS, category: null }),
+  setWithWorkshop: (withWorkshop) => set({ withWorkshop }),
+  clearFilters: () => set({ facets: EMPTY_FACETS, category: null, withWorkshop: false }),
   select: (id) => set({ selectedId: id }),
 }))

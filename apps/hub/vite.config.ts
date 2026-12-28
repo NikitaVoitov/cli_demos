@@ -4,12 +4,14 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { contentPlugin } from './plugins/content.ts'
 import { n8nPreviewPlugin } from './plugins/n8nPreview.ts'
+import { workshopsPlugin } from './plugins/workshops.ts'
 
 // Tests point this at tests/fixtures/scenarios; everything else uses the real catalog.
 const scenarios = path.resolve(import.meta.dirname, process.env.DEMO_SCENARIOS ?? '../../scenarios')
+const workshopRunner = path.resolve(import.meta.dirname, '../workshop-runner')
 
 export default defineConfig({
-  plugins: [contentPlugin(scenarios), n8nPreviewPlugin(scenarios), react(), tailwindcss()],
+  plugins: [contentPlugin(scenarios), n8nPreviewPlugin(scenarios), workshopsPlugin(scenarios, workshopRunner), react(), tailwindcss()],
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),
