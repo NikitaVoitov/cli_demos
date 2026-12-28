@@ -14,6 +14,8 @@ concurrency:
 
 env:
   HUB: apps/hub
+  RUNNER: apps/workshop-runner
+  SITE: https://splk.headless.colide.ai
 
 jobs:
   test:
@@ -34,7 +36,10 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: apps/hub/package-lock.json
+          cache-dependency-path: |
+            apps/hub/package-lock.json
+            apps/workshop-runner/server/package-lock.json
+            apps/workshop-runner/ui/package-lock.json
 
       - name: Check narration is current for every recorded scenario
         run: |
@@ -56,6 +61,18 @@ jobs:
         run: |
           npm run lint
           npx tsc -b
+
+      # The hub publishes the packed extension, so it is built first, and it reads its workshops from the live site.
+      # Its tests use a mock Splunk and read the workshops through the hub's plugin.
+      - name: Build and test the workshop runner
+        working-directory: ${{ env.RUNNER }}
+        env:
+          WORKSHOP_HUB: ${{ env.SITE }}
+        run: |
+          npm run setup
+          npm run typecheck
+          npm run pack
+          npm test
 
       # The n8n canvas the hub serves is generated and git-ignored. Rebuild it only when its inputs change.
       - name: Restore the n8n canvas snapshot
@@ -153,8 +170,27 @@ jobs:
         run: |
           for path in / /n8n-preview/workflows/demo; do
             for attempt in 1 2 3 4 5; do
-              curl -sfo /dev/null "https://splk.headless.colide.ai$path" && continue 2
+              curl -sfo /dev/null "$SITE$path" && continue 2
               sleep 5
             done
-            echo "::error::https://splk.headless.colide.ai$path did not answer 200 after the deploy"; exit 1
+            echo "::error::$SITE$path did not answer 200 after the deploy"; exit 1
           done
+          # Unknown paths answer 200 with the page, so the workshop files are compared with the build.
+          node -e '
+            const fs = require("fs"), crypto = require("crypto");
+            const sha = (b) => crypto.createHash("sha256").update(b).digest("hex");
+            const local = (p) => fs.readFileSync(process.env.HUB + "/dist" + p);
+            const list = JSON.parse(local("/workshops/index.json"));
+            const paths = ["/workshops/index.json", list.runner.download, ...list.workshops.map((w) => w.url)];
+            (async () => {
+              for (const p of paths) {
+                let same = false;
+                for (let i = 0; i < 6 && !same; i++) {
+                  if (i) await new Promise((r) => setTimeout(r, 5000));
+                  const res = await fetch(process.env.SITE + p);
+                  same = res.ok && sha(Buffer.from(await res.arrayBuffer())) === sha(local(p));
+                }
+                if (!same) { console.log("::error::" + process.env.SITE + p + " is not the file that was built"); process.exit(1); }
+                console.log("ok", p);
+              }
+            })();'
