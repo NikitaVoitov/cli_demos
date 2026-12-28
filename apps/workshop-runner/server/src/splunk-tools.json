@@ -1,0 +1,231 @@
+[
+  {
+    "name": "splunk_get_info",
+    "title": "Splunk: instance information",
+    "description": "Returns the version, deployment type, and status of the workshop's Splunk.",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "splunk_get_indexes",
+    "title": "Splunk: list indexes",
+    "description": "Lists the indexes in the workshop's Splunk, a page at a time.",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "offset": {
+          "type": "integer",
+          "description": "First row to return, starting at 0",
+          "default": 0,
+          "minimum": 0
+        },
+        "count": {
+          "type": "integer",
+          "description": "Rows per page",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "splunk_get_index_info",
+    "title": "Splunk: index details",
+    "description": "Returns the settings and size of one index.",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "index_name": {
+          "type": "string",
+          "description": "Index name",
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        }
+      },
+      "required": [
+        "index_name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "splunk_run_query",
+    "title": "Splunk: run a search",
+    "description": "Runs a search in the workshop's Splunk and returns its rows. The query is SPL, Splunk's Search Processing Language: https://help.splunk.com/en/splunk-enterprise/search/spl-search-reference. Without earliest_time a search covers only the last 6 hours. Results are limited to row_limit rows and about 40,000 characters, so aggregate in SPL. A query can also change data if it uses a command that writes.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "The search, in SPL",
+          "pattern": "^[\\s\\S]{1,10000}$"
+        },
+        "earliest_time": {
+          "type": "string",
+          "description": "Start of the time range, for example -90d or -24h@h",
+          "default": "-6h"
+        },
+        "latest_time": {
+          "type": "string",
+          "description": "End of the time range, for example now",
+          "default": "now"
+        },
+        "app": {
+          "type": "string",
+          "description": "The Splunk app to search in, for example search",
+          "pattern": "^(?:[A-Za-z0-9_]|[A-Za-z0-9_-][A-Za-z0-9_.-]|\\.[A-Za-z0-9_-]|[A-Za-z0-9_.-]{3,})$"
+        },
+        "row_limit": {
+          "type": "integer",
+          "description": "Most rows to return",
+          "default": 200,
+          "minimum": 1,
+          "maximum": 1000
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "splunk_get_metadata",
+    "title": "Splunk: hosts and sources",
+    "description": "Lists the hosts or sources that sent events to an index in a time range.",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Metadata category to list (hosts or sources).",
+          "enum": [
+            "hosts",
+            "sources"
+          ]
+        },
+        "index": {
+          "type": "string",
+          "description": "Index name or wildcard pattern",
+          "default": "*",
+          "pattern": "^[A-Za-z0-9_*-]+$"
+        },
+        "earliest_time": {
+          "type": "string",
+          "description": "Start of the time range, for example -90d or -24h@h",
+          "default": "-24h",
+          "examples": [
+            "-24h"
+          ]
+        },
+        "latest_time": {
+          "type": "string",
+          "description": "End of the time range, for example now",
+          "default": "now",
+          "examples": [
+            "now"
+          ]
+        },
+        "row_limit": {
+          "type": "integer",
+          "description": "Most rows to return",
+          "default": 200,
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "offset": {
+          "type": "integer",
+          "description": "First row to return, starting at 0",
+          "default": 0,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "splunk_get_knowledge_objects",
+    "title": "Splunk: knowledge objects",
+    "description": "Lists knowledge objects of one type, such as saved searches or lookups.",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Type of knowledge object to retrieve",
+          "enum": [
+            "saved_searches",
+            "alerts",
+            "field_extractions",
+            "field_aliases",
+            "calculated_fields",
+            "lookups",
+            "automatic_lookups",
+            "lookup_transforms",
+            "macros",
+            "tags",
+            "data_models",
+            "workflow_actions",
+            "views",
+            "panels",
+            "apps",
+            "mltk_algorithms",
+            "mltk_models"
+          ]
+        },
+        "row_limit": {
+          "type": "integer",
+          "description": "Most rows to return",
+          "default": 200,
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "offset": {
+          "type": "integer",
+          "description": "First row to return, starting at 0",
+          "default": 0,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

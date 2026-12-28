@@ -35,8 +35,9 @@ exists. The token answered HEC within a minute.
 Seed once and record within about three days: `check` fails once the KPI's last day is more than three days old,
 because the prompts say "the last 90 days" and "the last 10 days". To start over after that, use new index names.
 
-Checked on the seeded data through Splunk MCP: DensityFunction with default settings flags exactly the last four days
-(4.3% to 5.5% against a baseline near 1.9%); web_portal rises from about 3.4% to 8.1% while call_center stays near 1.2%.
+Checked on the seeded data: DensityFunction with `dist=norm` flags exactly the last four days, every run (4.3% to 5.5%
+against a baseline near 1.9%). With default settings it picks the distribution itself, and some runs flag none.
+By channel, web_portal rises from about 3.4% to 8.1% while call_center stays near 1.2%.
 
 ## 4. Between takes
 

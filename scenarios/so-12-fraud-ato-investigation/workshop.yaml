@@ -1,0 +1,212 @@
+# SO-12 as a hands-on workshop. The hub build checks this file and publishes it as /workshops/<id>.json; the Workshop
+# Runner (apps/workshop-runner) reads that. Every key is a generic kind the runner implements; every value is SO-12's.
+# __ALERT_DAY__ and the other data.vars are filled in from the day the visitor loads the data.
+schema: 1
+id: so-12-fraud-ato-investigation
+version: 1
+minRunner: 0.3.0
+durationMinutes: 30
+environments:
+- cloud
+- enterprise
+
+# Shown in the workshop bar on the demo page.
+summary: Investigate the spike, identify suspicious accounts, and build a live dashboard with Claude.
+
+# The Workshop overview panel. The objectives are about Splunk and Claude, not about this story. `goal` shows under "What you'll learn", `result` under "What you practiced".
+overview:
+  # The same story as the demo's About section, up to the alert: what the steps find out isn't given away.
+  scenario: |-
+    You’re a fraud analyst at an insurance company. Your team watches one number every day: the Suspicious Disbursement Activity Rate, the share of claim payouts linked to a risk signal. For months it has stayed near 1.9%.
+
+    On __ALERT_DAY__, an alert fired because the rate had jumped. The alert says that something is wrong, but not who is behind it or why, and the flagged payouts have already been released. It could be normal business variation, or someone may have taken over customer accounts.
+
+    The evidence is spread over four Splunk indexes: the daily rate, payouts and customer sessions, logins with MFA and device checks, and network access. I’ll help you go through it one question at a time. Is the spike real? Which accounts are behind it, and what makes them suspicious? Is it a takeover, or is there another explanation?
+
+    By the end, you’ll know which accounts to review first, and your fraud team will have a live dashboard to spot the next spike sooner.
+  role: Fraud analyst
+  objectives:
+  - icon: mcp
+    goal: Configure and use the Splunk MCP Server
+    result: Connected Claude to Splunk through the MCP Server
+  - icon: chat
+    goal: Investigate fraud in natural language with Claude
+    result: Investigated a fraud alert in natural language
+  - icon: chart
+    goal: Find outliers with the Splunk AI Toolkit
+    result: Found outlier days with the Splunk AI Toolkit
+  - icon: dashboard
+    goal: Build a Splunk dashboard with Claude
+    result: Built and checked a live Splunk dashboard
+
+# Connection kinds, in the order the form shows them.
+connections:
+- splunk
+- splunk.acs
+- splunk.tls
+- splunk.mcp
+- splunk.rest
+- splunk.hec
+
+# Checked in Get ready, listed on the demo page. `guide` names an entry in apps/workshop-runner/schema/requirements.yaml.
+requirements:
+  - {type: endpoint, connection: splunk.mcp, guide: mcp-endpoint}
+  - {type: endpoint, connection: splunk.rest, guide: rest-api}
+  - {type: endpoint, connection: splunk.hec, guide: hec}
+  - {type: endpoint, connection: splunk.acs, when: cloud, guide: acs}
+  - {type: splunk-version, cloud: '10.6', enterprise: '10.0', guide: splunk-version}
+  - {type: license-authenticated, guide: license}
+  - {type: token-auth, guide: token-auth}
+  - {type: app, id: Splunk_MCP_Server, min: '2.1', guide: splunk-mcp-server}
+  - {type: app, id: Splunk_ML_Toolkit, guide: ai-toolkit}
+  - {type: app, idPrefix: Splunk_SA_Scientific_Python_, guide: psc}
+  - {type: capability, all: [mcp_tool_execute], guide: mcp-role}
+  - {type: capability, all: [indexes_edit, edit_token_http], guide: admin-role}
+
+# Files are relative to this folder. Dates move by whole days, so the anchor day becomes yesterday.
+data:
+  indexes:
+  - fraud_kpi
+  - fraud_ops
+  - fraud_sec
+  - fraud_net
+  indexPattern: fraud_*
+  retentionDays: 120
+  host: fraud-workshop
+  files:
+    - {file: fixtures/data/suspicious_disbursement_activity_rate_v1.ndjson.gz, index: fraud_kpi, sourcetype: 'fraud:kpi:disbursement_rate', expect: 360}
+    - {file: fixtures/data/fraud_account_entities_v1.ndjson.gz, index: fraud_ops, sourcetype: 'fraud:entity', expect: 36}
+    - {file: fixtures/data/fraud_disbursement_events_v1.ndjson.gz, index: fraud_ops, sourcetype: 'fraud:disbursement', expect: 738}
+    - {file: fixtures/data/fraud_session_events_v1.ndjson.gz, index: fraud_ops, sourcetype: 'fraud:session', expect: 2545}
+    - {file: fixtures/data/fraud_auth_events_v1.ndjson.gz, index: fraud_sec, sourcetype: 'fraud:auth', expect: 851}
+    - {file: fixtures/data/fraud_duo_events_v1.ndjson.gz, index: fraud_sec, sourcetype: 'fraud:cisco:duo', expect: 738}
+    - {file: fixtures/data/fraud_ise_events_v1.ndjson.gz, index: fraud_sec, sourcetype: 'fraud:cisco:ise', expect: 738}
+    - {file: fixtures/data/fraud_network_access_v1.ndjson.gz, index: fraud_net, sourcetype: 'fraud:cisco:network:access', expect: 738}
+  time: { field: time, dateFields: [date], anchor: { from: '2026-03-31', to: yesterday-utc, marginHours: 3 } }
+  vars:
+    ALERT_DAY: { date: anchor, offsetDays: -3, format: MMMM d }
+    ALERT_DATE: { date: anchor, offsetDays: -3, format: yyyy-MM-dd }
+  freshDays: 3
+
+# Reference material about the data, relative to workshop-context/: facts and example searches, never instructions to
+# Claude. Claude's rules are the runner's own. `always` comes with every step.
+guidance:
+  always:
+  - fraud-data.md
+  topics:
+    spl-and-outliers:
+    - fraud-outliers.md
+
+# Claude chooses from all of Splunk's Agent Skills (github.com/splunk/splunk-agent-skills), except the ones left out here.
+skills:
+  skip:
+  - custom-visualization-builder
+  - dashboard-report-alert-performance-advisor
+  - splunk-dashboard-converter
+
+# Run after the data is loaded.
+checks:
+- type: spl
+  title: AI Toolkit DensityFunction test
+  search: '| makeresults count=50 | eval x = random() % 100 | fit DensityFunction x | stats count'
+  expect:
+    field: count
+    op: '>'
+    value: 0
+- type: object-absent
+  title: Dashboard name available
+  kind: dashboard
+  name: demo_fraud_investigation
+  app: search
+
+# The only objects Claude may create.
+writes:
+- kind: dashboard
+  name: demo_fraud_investigation
+  app: search
+  label: Fraud Investigation
+  reference: demo_fraud_investigation.json
+
+# `chapter` is a chapter ID in scenario.yaml.
+steps:
+- chapter: prompt
+  label: Confirm the alert
+  narration: Before we escalate the alert, let’s check whether the payout rate is unusual for this time of month.
+  prompt: For this investigation, search only the fraud_* indexes. The fraud team received a Suspicious Disbursement
+    Activity Rate alert on __ALERT_DAY__. Is the spike real, and where is it coming from? Use the AI Toolkit’s DensityFunction
+    to flag outlier days in the daily rate over the last 90 days, then show the rate by channel for the last 10 days.
+  lookFor: Compare recent activity with the baseline and identify which channel changed.
+  hints:
+  - Chart the daily suspicious disbursement rate by channel.
+  - Compare the last four days with the previous weeks.
+  answer: Only the last four days are outliers. The increase comes from the web portal.
+  splunk:
+    label: Search & Reporting
+    path: /en-US/app/search/search
+  guides:
+  - spl-and-outliers
+- chapter: accounts
+  label: Find the accounts
+  narration: Which accounts are behind the spike? Let’s compare their payouts with the logins that came just before
+    them.
+  prompt: Which accounts are contributing most to the spike, and what signals make their disbursements suspicious?
+  lookFor: Look for a small group of accounts with new IP addresses, shared infrastructure, and unusual MFA approvals.
+  hints:
+  - Join fraud_ops disbursements with fraud_sec logins on account_id.
+  - Group by account and compare IP addresses, devices, and MFA activity before each payout.
+  answer: Six accounts, ACC-2001 through ACC-2006, share infrastructure and show new IPs and unusual MFA approvals.
+  splunk:
+    label: Search & Reporting
+    path: /en-US/app/search/search
+- chapter: verdict
+  label: Reach a verdict
+  narration: The fraud team needs a verdict. Does the evidence point to a coordinated takeover, or is there another
+    explanation?
+  prompt: Do these accounts show signs of a coordinated takeover? Walk me through the evidence and any alternative
+    explanations.
+  lookFor: Check the order of login changes, authentication events, and payouts.
+  hints:
+  - Build a timeline for each affected account.
+  - Check whether unrelated accounts share device identifiers.
+  answer: The shared infrastructure and unusual approvals before payouts support a coordinated takeover. Escalate
+    for review.
+  splunk:
+    label: Search & Reporting
+    path: /en-US/app/search/search
+- chapter: dashboard
+  label: Build the dashboard
+  narration: Your fraud lead wants to catch the next spike sooner. Let’s turn the investigation into a dashboard the
+    team can reuse.
+  prompt: Create a Splunk dashboard named demo_fraud_investigation showing the rate trend, affected accounts, and
+    authentication signals.
+  lookFor: Check that the panels share a time range and allow comparison by account.
+  hints:
+  - Start with the daily rate by channel.
+  - Add a table keyed by account_id.
+  answer: 'Reference layout: daily rate by channel, ranked accounts, and a login timeline filtered by the selected
+    account.'
+  splunk:
+    label: the fraud investigation dashboard
+    path: /en-US/app/search/demo_fraud_investigation
+  reference: demo_fraud_investigation
+- chapter: check
+  label: Check it’s live
+  narration: Before you hand it over, let’s compare the dashboard with a fresh search over the same time range.
+  prompt: Compare the dashboard with a fresh search over the same period. Are the account totals and trends consistent?
+  lookFor: Compare the time range and account counts before sharing the dashboard.
+  hints:
+  - Refresh the dashboard and note its time range.
+  - Run the same search with the exact start and end times.
+  answer: The dashboard should show the same six accounts and the web portal spike as the source search.
+  splunk:
+    label: the fraud investigation dashboard
+    path: /en-US/app/search/demo_fraud_investigation
+
+completion:
+  title: Investigation complete
+  message: That __ALERT_DAY__ alert was worth investigating. You traced the spike to six accounts with signs of a
+    coordinated takeover. Your fraud team can now monitor the pattern in the dashboard you verified.
+  action: Open dashboard
+  splunk:
+    label: the fraud investigation dashboard
+    path: /en-US/app/search/demo_fraud_investigation

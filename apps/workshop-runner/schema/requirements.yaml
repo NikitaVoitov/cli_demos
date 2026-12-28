@@ -1,0 +1,77 @@
+# Shared requirement entries. A workshop's requirement names one with `guide`; the hub build copies it into the
+# published manifest. `failure` is the one-line reason, `fix` the how-to per deployment, `docs` the page to read.
+rest-api:
+  title: REST API
+  failure: The REST API did not answer from this machine.
+  fix:
+    cloud: Add this machine's public IP address to the search-api allowlist (Settings > Server settings > IP allow list, or ACS). It is closed by default. The REST API is on port 8089 of your Splunk Cloud host.
+    enterprise: Check that the management port (8089 by default) is open to this machine, and turn on "Trust this host's self-signed certificate" if the server uses one.
+  docs: https://help.splunk.com/en/splunk-cloud-platform/administer/admin-config-service-manual/10.9/administer-splunk-cloud-platform-using-the-admin-config-service-acs-api/configure-ip-allowlists-for-splunk-cloud-platform
+mcp-endpoint:
+  title: MCP server
+  failure: The Splunk MCP Server did not accept the connection.
+  fix:
+    cloud: In the Splunk MCP Server app, create an encrypted token and copy the MCP server URL from "How to set up your MCP client". A regular authentication token does not work here.
+    enterprise: In the Splunk MCP Server app, create an encrypted token and copy the MCP server URL from "How to set up your MCP client". A regular authentication token does not work here.
+  docs: https://help.splunk.com/en/splunk-cloud-platform/mcp-server-for-splunk-platform/2.2/set-up-and-connect-to-splunk-mcp-server
+hec:
+  title: HEC
+  failure: The HTTP Event Collector did not answer from this machine.
+  fix:
+    cloud: Use https://http-inputs-<stack>.splunkcloud.com (port 443), and check that this machine is on the hec allowlist.
+    enterprise: Turn on HTTP Event Collector under Settings > Data inputs > HTTP Event Collector > Global Settings, and use https://<host>:8088.
+acs:
+  title: ACS
+  failure: The Admin Config Service did not accept the request.
+  fix:
+    cloud: Use the first part of your Splunk Cloud host name as the stack name. The REST token has to belong to a user with the sc_admin role.
+  docs: https://help.splunk.com/en/splunk-cloud-platform/administer/admin-config-service-manual/10.9/using-the-admin-config-service-acs--api/admin-config-service-acs-requirements-and-compatibility-matrix
+splunk-version:
+  title: Supported Splunk version
+  failure: This Splunk version is older than the workshop needs.
+  fix:
+    cloud: The workshop needs Splunk Cloud Platform 10.6 or later. Your Splunk contact can schedule the upgrade.
+    enterprise: The workshop needs Splunk Enterprise 10.0 or later.
+license:
+  title: License with authentication
+  failure: This license has no authentication, so tokens can't work.
+  fix:
+    enterprise: Install a trial, developer, or enterprise license. The Free license has no users or tokens.
+token-auth:
+  title: Token authentication
+  failure: Token authentication is off.
+  fix:
+    cloud: Turn it on under Settings > Tokens > Token Settings.
+    enterprise: Turn it on under Settings > Tokens > Token Settings.
+splunk-mcp-server:
+  title: MCP Server 2.1+ and encryption key
+  failure: The Splunk MCP Server app is missing, disabled, or too old.
+  fix:
+    cloud: Install or update Splunk MCP Server (Splunkbase 7931) from Apps > Find More Apps, then generate an encryption key in the app.
+    enterprise: Install or update Splunk MCP Server (Splunkbase 7931), restart Splunk, then generate an encryption key in the app.
+  docs: https://splunkbase.splunk.com/app/7931
+ai-toolkit:
+  title: Splunk AI Toolkit
+  failure: AI Toolkit is missing on the search head.
+  fix:
+    cloud: Install Splunk AI Toolkit (Splunkbase 2890) from Apps > Find More Apps on your Cloud search head. Verify the Python dependency, then check again.
+    enterprise: Install Splunk AI Toolkit (Splunkbase 2890) on your Enterprise search head. Verify the Python dependency, then check again.
+  docs: https://splunkbase.splunk.com/app/2890
+psc:
+  title: Python for Scientific Computing
+  failure: Python for Scientific Computing is missing on the search head.
+  fix:
+    cloud: Install Python for Scientific Computing (for Linux 64-bit) from Apps > Find More Apps.
+    enterprise: Install the Python for Scientific Computing build for the search head's operating system from Splunkbase, then restart Splunk.
+mcp-role:
+  title: MCP tool execution
+  failure: Your user's role doesn't have the mcp_tool_execute capability.
+  fix:
+    cloud: Add mcp_tool_execute to the role under Settings > Roles > Capabilities.
+    enterprise: Add mcp_tool_execute to the role under Settings > Roles > Capabilities.
+admin-role:
+  title: Index and dashboard creation
+  failure: Your user's role can't create indexes or HEC tokens.
+  fix:
+    cloud: Use a token from a user with the sc_admin role.
+    enterprise: Use a token from a user with the admin role.
