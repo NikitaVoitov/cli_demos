@@ -1,15 +1,18 @@
 {
   "name": "splunk-workshop-runner",
   "private": true,
-  "version": "0.6.1",
+  "version": "0.7.0",
   "type": "module",
   "scripts": {
     "setup": "npm ci --prefix server && npm ci --prefix ui --legacy-peer-deps",
     "typecheck": "server/node_modules/.bin/tsc -p server && ui/node_modules/.bin/tsc -p ui",
+    "lint": "server/node_modules/.bin/oxlint --deny-warnings",
     "build": "npm run build --prefix ui && node scripts/pack.mjs --no-pack",
     "pack": "npm run build --prefix ui && node scripts/pack.mjs",
     "test": "node --test --test-concurrency=1 server/test/*.test.mjs",
+    "test:wizard": "node --test server/test/browser/*.test.mjs",
     "icon": "node scripts/icon.mjs",
     "host": "node server/test/host.mjs"
-  }
+  },
+  "license": "Apache-2.0"
 }

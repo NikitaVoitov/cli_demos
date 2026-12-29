@@ -1,12 +1,16 @@
 import { App } from "@modelcontextprotocol/ext-apps/app-with-deps";
-import type { Connection, Progress, StepStatus, ViewData, ViewKind } from "../../shared/types";
+import type { Connection, Progress, Shown, StepStatus, ViewData, ViewKind } from "../../shared/types";
 import { RUNNER_VERSION } from "../../shared/version";
+import { joinViews, type Kind, type Standing } from "./views";
 
 export type JobKind = "check" | "setup" | "cleanup" | "fresh-names";
 
 export interface HostState {
   dark: boolean;
+  /** Next to the chat, or instead of it. */
   fullscreen: boolean;
+  /** The chat can show the view there. */
+  canExpand: boolean;
 }
 
 /** What the wizard needs from the runner server and from the chat it is shown in. */
@@ -15,7 +19,11 @@ export interface Runner {
   live: boolean;
   view: ViewKind;
   host: HostState;
-  onHost(listener: (host: HostState) => void): void;
+  onHost(listener: (host: HostState) => void): () => void;
+  /** Tells whether a newer view has replaced this one, now and when it changes. */
+  onSuperseded(listener: (superseded: boolean) => void): () => void;
+  /** Goes on in this view, and retires the newer one. */
+  takeOver(): void;
   load(): Promise<ViewData>;
   progress(): Promise<Progress>;
   /** Saves what the visitor entered. The answer has the values the runner found, and what it couldn't find. */
@@ -34,11 +42,13 @@ export interface Runner {
 
 /** Connects to the host the view is shown in, and waits for the tool result that says what to show. */
 export async function connectRunner(): Promise<Runner> {
+  // The server marks the page of the step card.
+  const kind: Kind = document.documentElement.dataset.view === "card" ? "card" : "guide";
   const app = new App(
     { name: "splunk-workshop-wizard", version: RUNNER_VERSION },
-    { availableDisplayModes: ["inline", "fullscreen"] },
+    { availableDisplayModes: kind === "card" ? ["inline"] : ["inline", "fullscreen"] },
   );
-  let shown: { workshop?: string; view?: ViewKind } = {};
+  let shown: Partial<Shown> = {};
   let refused = "";
   const result = new Promise<void>((done) => {
     // The call's input names the workshop too, for a host that doesn't repeat the result when a chat is reopened.
@@ -52,10 +62,14 @@ export async function connectRunner(): Promise<Runner> {
       done();
     });
   });
-  const listeners: ((host: HostState) => void)[] = [];
+  const listeners = new Set<(host: HostState) => void>();
   const read = (): HostState => {
     const context = app.getHostContext();
-    return { dark: context?.theme === "dark", fullscreen: context?.displayMode === "fullscreen" };
+    return {
+      dark: context?.theme === "dark",
+      fullscreen: context?.displayMode === "fullscreen",
+      canExpand: kind === "guide" && Boolean(context?.availableDisplayModes?.includes("fullscreen")),
+    };
   };
   const inset = () => {
     const i = app.getHostContext()?.safeAreaInsets;
@@ -85,11 +99,40 @@ export async function connectRunner(): Promise<Runner> {
     return reply.structuredContent as T;
   }
 
+  const tellClaude = (text: string) =>
+    void app
+      .updateModelContext({
+        content: [{ type: "text", text: `${text} Workshop ID: ${shown.workshop}.` }],
+      })
+      .catch(() => {});
+  let standing: Standing = { superseded: false, quiet: false };
+  let told = "";
+  const waiting = new Set<(superseded: boolean) => void>();
+  // A view from before runner 0.7 has no time, so it is older than every other one.
+  const own = { workshop: shown.workshop, openedAt: shown.openedAt ?? 0 };
+  const views = joinViews(kind, own, (next) => {
+    const speaks = standing.quiet && !next.quiet;
+    standing = next;
+    if (speaks && told) tellClaude(told);
+    waiting.forEach((listener) => listener(next.superseded));
+  });
+
   return {
     live: true,
     view: shown.view ?? "wizard",
-    host: read(),
-    onHost: (listener) => void listeners.push(listener),
+    get host() {
+      return read();
+    },
+    onHost(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    onSuperseded(listener) {
+      waiting.add(listener);
+      listener(standing.superseded);
+      return () => waiting.delete(listener);
+    },
+    takeOver: views.takeOver,
     async load() {
       const data = await call<ViewData>("wizard_get_view");
       shown.workshop = data.manifest.id;
@@ -122,11 +165,8 @@ export async function connectRunner(): Promise<Runner> {
       await app.requestDisplayMode({ mode: on ? "fullscreen" : "inline" });
     },
     tell(text) {
-      app
-        .updateModelContext({
-          content: [{ type: "text", text: `${text} Workshop ID: ${shown.workshop}.` }],
-        })
-        .catch(() => {});
+      told = text;
+      if (!standing.quiet) tellClaude(text);
     },
   };
 }

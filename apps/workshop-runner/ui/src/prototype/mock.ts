@@ -7,28 +7,9 @@ import type {
 } from "../../../shared/types";
 import { buildChecklist } from "../../../shared/kinds";
 import type { HostState, Runner } from "../runner";
+import { SAMPLE_VALUES, sampleValues } from "../samples";
 
 // Prototype only: stands in for the runner server, Splunk, and the chat, so the wizard can be clicked through alone.
-
-export const SAMPLE_VALUES: Record<string, string> = {
-  webUrl: "https://example.splunkcloud.com",
-  stack: "example",
-  mcpUrl: "https://example.splunkcloud.com:8089/services/mcp",
-  mcpToken: "demo-mcp",
-  restUrl: "https://example.splunkcloud.com:8089",
-  restToken: "demo-token",
-  hecUrl: "https://http-inputs-example.splunkcloud.com",
-};
-
-export function sampleValues(deployment: Connection["deployment"]): Record<string, string> {
-  if (deployment === "cloud") return { ...SAMPLE_VALUES };
-  return Object.fromEntries(
-    Object.entries(SAMPLE_VALUES).map(([k, v]) => [
-      k,
-      v.replace("example.splunkcloud.com", "splunk.local"),
-    ]),
-  );
-}
 
 const FAILURES: Record<string, string> = {
   "requirement:ai-toolkit": "AI Toolkit is missing on the search head.",
@@ -111,8 +92,9 @@ export function mockRunner(manifest: WorkshopManifest): Runner {
       params.get("theme") === "dark" ||
       (!params.has("theme") && matchMedia("(prefers-color-scheme: dark)").matches),
     fullscreen: !(screen.includes("card") || ["560", "320"].includes(params.get("width") ?? "")),
+    canExpand: true,
   };
-  const listeners: ((h: HostState) => void)[] = [];
+  const listeners = new Set<(h: HostState) => void>();
 
   async function run(index: number) {
     set(index, { light: "running" });
@@ -135,7 +117,12 @@ export function mockRunner(manifest: WorkshopManifest): Runner {
           ? "wizard"
           : "guide",
     host,
-    onHost: (listener) => void listeners.push(listener),
+    onHost(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    onSuperseded: () => () => {},
+    takeOver: () => {},
     load: async (): Promise<ViewData> => ({
       manifest,
       progress: copy(),

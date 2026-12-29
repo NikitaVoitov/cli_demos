@@ -40,17 +40,30 @@ export function inParts(store: Store, longest: number): Store {
   };
 }
 
-function keychain(): Store {
-  const { AsyncEntry, Entry } = createRequire(import.meta.url)("@napi-rs/keyring") as typeof import("@napi-rs/keyring");
+type Keyring = Pick<typeof import("@napi-rs/keyring"), "AsyncEntry" | "Entry">;
+
+/** A keychain that is locked or refuses access is not the same as one without the token, so it is said. */
+function refused(what: string, error: any): never {
+  const reason = String(error?.message ?? error).replace(/\.$/, "");
+  throw new Error(`This computer's keychain didn't let the extension ${what} (${reason}). Unlock it, allow access if it asks, and try again.`);
+}
+
+export function keychain({ AsyncEntry, Entry }: Keyring): Store {
   return {
     // Asynchronous, because macOS can hold a read for many seconds, and the wizard has to keep showing progress.
-    read: async (key) => (await new AsyncEntry(SERVICE, key).getPassword().catch(() => null)) ?? null,
-    write: (key, value) => new Entry(SERVICE, key).setPassword(value),
-    delete: (key) => {
+    read: async (key) => (await new AsyncEntry(SERVICE, key).getPassword().catch((error) => refused("read a token", error))) ?? null,
+    write(key, value) {
+      try {
+        new Entry(SERVICE, key).setPassword(value);
+      } catch (error) {
+        refused("save a token", error);
+      }
+    },
+    delete(key) {
       try {
         return new Entry(SERVICE, key).deletePassword();
-      } catch {
-        return false;
+      } catch (error) {
+        return refused("delete a token", error);
       }
     },
   };
@@ -90,4 +103,4 @@ export function secretsIn(open: () => Store) {
 }
 
 /** The system keychain. Tests keep secrets in the process only (WORKSHOP_SECRETS=memory). */
-export const secrets = secretsIn(() => (process.env.WORKSHOP_SECRETS === "memory" ? memory() : inParts(keychain(), LONGEST)));
+export const secrets = secretsIn(() => (process.env.WORKSHOP_SECRETS === "memory" ? memory() : inParts(keychain(createRequire(import.meta.url)("@napi-rs/keyring")), LONGEST)));

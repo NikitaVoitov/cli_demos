@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import App from "./wizard/App";
+import Root, { Plain } from "./Root";
 import { connectRunner, type Runner } from "./runner";
 import "./index.css";
 
@@ -19,17 +19,14 @@ runner()
     const data = await r.load();
     root.render(
       <StrictMode>
-        <App runner={r} initial={data} />
+        <Root runner={r} initial={data} />
       </StrictMode>,
     );
   })
   .catch((error: Error) => {
     root.render(
-      <div data-theme={matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"}>
-        <article className="panel stack">
-          <h2>The workshop can’t be opened</h2>
-          <p>{error.message}</p>
-        </article>
-      </div>,
+      <Plain dark={matchMedia("(prefers-color-scheme: dark)").matches} title="The workshop can’t be opened">
+        <p>{error.message}</p>
+      </Plain>,
     );
   });

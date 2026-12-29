@@ -187,7 +187,8 @@ export async function prefillConnection(id: string) {
     // Cleaning up the other workshop deletes this one, so each workshop gets its own.
     if (key === "mcpToken" && issued) continue;
     const source = old ? key : secretKey(settings.last!, key);
-    const value = await secrets.get(source);
+    // A keychain that refuses doesn't stop the workshop from opening: the visitor enters the token again.
+    const value = await secrets.get(source).catch(() => null);
     if (value) {
       secrets.set(secretKey(id, key), value);
       saved.push(key);

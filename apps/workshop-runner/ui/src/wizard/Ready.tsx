@@ -23,7 +23,7 @@ import {
 } from "../../../shared/kinds";
 import type { Connection, Progress, WorkshopManifest } from "../../../shared/types";
 import type { JobKind, Runner } from "../runner";
-import { sampleValues } from "../prototype/mock";
+import { sampleValues } from "../samples";
 
 const CLOSED = -2;
 const FORM = -1;
@@ -115,10 +115,13 @@ export default function Ready({
         : canSetUp
           ? 2
           : FORM;
-  const [open, setOpen] = useState(focus ?? CLOSED);
-  useEffect(() => {
-    if (focus !== undefined) setOpen(ready ? CLOSED : focus);
-  }, [focus, ready]);
+  const wanted = focus !== undefined && ready ? CLOSED : focus;
+  const [open, setOpen] = useState(wanted ?? CLOSED);
+  const [followed, setFollowed] = useState(wanted);
+  if (wanted !== followed) {
+    setFollowed(wanted);
+    if (wanted !== undefined) setOpen(wanted);
+  }
 
   const checked = all
     .map((r) => progress.rows[r.id]?.checkedAt ?? "")

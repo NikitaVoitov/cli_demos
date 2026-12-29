@@ -95,7 +95,7 @@ stack, macOS, and a signed-in client); CI checks and ships what is committed.
 
 1. **Test** (every branch): `pipeline.narrate --check` for each recorded scenario (audio and captions match the text,
    chapter times, and voice), hub lint and type-check, the workshop extension (built for the live site and tested
-   against a mock Splunk), the n8n canvas snapshot (cached, rebuilt with Docker when its
+   against a mock Splunk, with its wizard in a browser), the n8n canvas snapshot (cached, rebuilt with Docker when its
    inputs change), and `npm run build` (this validates every scenario's content and chapter IDs). The workflow-canvas
    browser check against the hub's fixture scenario runs only when `apps/hub/` or the n8n snapshot inputs changed, so a
    push that only touches demos skips it.
@@ -175,6 +175,16 @@ its workshops from `http://localhost:5173`:
 ```sh
 cd apps/workshop-runner && npm run setup && npm run pack
 ```
+
+After changing the extension, pack it and run its checks. The tests also need the hub's packages (`npm ci` in `apps/hub`):
+
+```sh
+npm run lint && npm run typecheck && npm test
+server/node_modules/.bin/playwright install chromium   # once
+npm run test:wizard                                     # the wizard in a browser, in a page that behaves like Claude's chat
+```
+
+The extension (`apps/workshop-runner/`) is licensed under [Apache 2.0](apps/workshop-runner/LICENSE).
 
 ## Author a demo with an agent
 

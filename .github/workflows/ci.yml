@@ -70,9 +70,12 @@ jobs:
           WORKSHOP_HUB: ${{ env.SITE }}
         run: |
           npm run setup
+          npm run lint
           npm run typecheck
           npm run pack
           npm test
+          server/node_modules/.bin/playwright install --with-deps chromium
+          npm run test:wizard
 
       - uses: actions/upload-artifact@v7
         with:

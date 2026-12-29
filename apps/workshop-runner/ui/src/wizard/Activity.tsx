@@ -8,56 +8,27 @@ import {
   Search,
   Terminal,
 } from "lucide-react";
-import type { ActionRecord, SearchRecord, SkillRecord } from "../../../shared/types";
+import type { Progress } from "../../../shared/types";
 import { copyText } from "../copy";
-
-/** Puts each command of a search on its own line, the way Splunk formats SPL. Pipes in quotes or brackets stay. */
-export function formatSpl(spl: string): string {
-  let quote = "";
-  let depth = 0;
-  let out = "";
-  for (let i = 0; i < spl.length; i++) {
-    const c = spl[i];
-    if (c === "\\") {
-      out += c + (spl[++i] ?? "");
-      continue;
-    }
-    if (quote) quote = c === quote ? "" : quote;
-    else if (c === '"' || c === "'") quote = c;
-    else if (c === "[") depth++;
-    else if (c === "]") depth--;
-    else if (c === "|" && !depth && out.trim()) out = `${out.trimEnd()}\n`;
-    out += c;
-  }
-  // An odd quote means the search was read wrongly, so it stays as it is.
-  return quote || depth ? spl : out.trim();
-}
-
-/** The search in Splunk Web, with its time range. */
-export function searchUrl(web: string, { spl, earliest, latest, app }: SearchRecord): string {
-  const q = /^\s*(\||search\s)/i.test(spl) ? spl : `search ${spl}`;
-  return `${web.replace(/\/+$/, "")}/en-US/app/${encodeURIComponent(app)}/search?${new URLSearchParams({ q, earliest, latest })}`;
-}
+import { formatSpl, searchUrl } from "./spl";
 
 const some = (n: number, one: string) =>
   `${n} ${one}${n === 1 ? "" : one.endsWith("ch") ? "es" : "s"}`;
 
-/** What Claude did in the step: its searches, skills, and actions, each behind a button. `children` share the buttons' row. */
+/** What Claude did in the current step: its searches, skills, and actions, each behind a button. `children` share the buttons' row. */
 export default function Activity({
   children,
-  searches,
-  skills,
-  actions,
+  progress,
   open: openUrl,
   web,
 }: {
   children?: ReactNode;
-  searches: SearchRecord[];
-  skills: SkillRecord[];
-  actions: ActionRecord[];
+  progress: Progress;
   open: (url: string) => void;
   web: string;
 }) {
+  const here = <T extends { step: number }>(all: T[]) => all.filter((x) => x.step === progress.current);
+  const [searches, skills, actions] = [here(progress.searches), here(progress.skills), here(progress.actions)];
   const [open, setOpen] = useState("");
   const [copied, setCopied] = useState("");
   const list = useId();
