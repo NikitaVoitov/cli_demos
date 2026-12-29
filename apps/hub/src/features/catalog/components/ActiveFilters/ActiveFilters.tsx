@@ -3,18 +3,21 @@ import { Button } from '@/components/ui/button'
 import { FACET_GROUPS } from '@/constants/taxonomy'
 import { useCatalogStore } from '@/store/useCatalogStore'
 import { useCatalogView } from '../../hooks/useCatalogView'
+import { FORMATS } from '../../utils/filter'
 
 export function ActiveFilters() {
   const facets = useCatalogStore((state) => state.facets)
-  const withWorkshop = useCatalogStore((state) => state.withWorkshop)
-  const setWithWorkshop = useCatalogStore((state) => state.setWithWorkshop)
+  const formats = useCatalogStore((state) => state.formats)
+  const toggleFormat = useCatalogStore((state) => state.toggleFormat)
   const toggleFacet = useCatalogStore((state) => state.toggleFacet)
   const clearFilters = useCatalogStore((state) => state.clearFilters)
   const { activeFilters } = useCatalogView()
   const chips = FACET_GROUPS.flatMap((group) =>
     facets[group.id].map((value) => ({ key: `${group.id}:${value}`, value, remove: () => toggleFacet(group.id, value) })),
   )
-  if (withWorkshop) chips.push({ key: 'workshop', value: 'With workshop', remove: () => setWithWorkshop(false) })
+  for (const { id, label } of FORMATS) {
+    if (formats.includes(id)) chips.push({ key: `format:${id}`, value: label, remove: () => toggleFormat(id) })
+  }
 
   if (activeFilters === 0) return null
 
