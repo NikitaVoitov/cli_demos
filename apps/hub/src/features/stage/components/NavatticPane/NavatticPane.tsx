@@ -2,29 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Maximize2, Minimize2, MousePointer2, Pause, Play } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { usePlaybackStore } from '@/store/usePlaybackStore'
-import type { AvatarTour, DemoEntry, TourStep } from '@/types/content.types'
+import type { AvatarTour, DemoEntry } from '@/types/content.types'
 import { formatClock } from '@/utils/formatters/time'
 import { useFullscreen } from '../../hooks/useFullscreen'
 import { useNavatticFlow } from '../../hooks/useNavatticFlow'
 import { useTourCaption } from '../../hooks/useTourCaption'
 import { HeaderButton, PaneFrame } from '../TerminalPane/TerminalPane'
 import { CalloutCard, TourCallout } from '../TourCallout/TourCallout'
-
-/** How long before a click the guide's pointer sets off for it. */
-const LEAD_S = 1.3
-/** Narrower than this, a card beside a control would cover the screen, so it goes below the pane. */
-const ROOMY_PX = 640
-
-function stepAt(steps: TourStep[], time: number) {
-  let index = 0
-  steps.forEach((step, i) => {
-    if (step.from <= time + 0.03) index = i
-  })
-  return index
-}
+import { LEAD_S, pointerAt, stepAt } from '../../utils/tour'
 
 /**
- * Splunk Web, as a Navattic flow drawn at its captured size and scaled to the pane, because below 800 px Navattic
+ * Splunk Web on larger screens (phones get PhoneTourPane), as a Navattic flow drawn at its captured size and scaled to the pane, because below 800 px Navattic
  * switches to a cropped mobile layout. While the guide drives, a cover holds the pointer and the hub draws the cursor.
  * Full screen hides the guide, so it adds a bar with play, pause, and the captions.
  *
@@ -62,15 +50,12 @@ export function NavatticPane({ entry, tour }: { entry: DemoEntry; tour: AvatarTo
 
   const next = tour.steps[guided + 1]
   const aim = !exploring && next?.click && next.from - time <= LEAD_S ? next.click : undefined
-  // Between clicks the pointer rests where it last clicked; before the first one it waits in the middle.
   const last = tour.steps[guided].click
-  const point = aim ?? last
-  const pointer = point ? { x: point.x + point.w * 0.8, y: point.y + point.h * 0.65 } : { x: 0.5, y: 0.62 }
+  const pointer = pointerAt(aim ?? last)
   const percent = (value: number) => `${value * 100}%`
   const playing = status === 'playing'
 
   const pane = { width: width * scale, height: height * scale }
-  const roomy = pane.width >= ROOMY_PX
   const callout = !aim && shown.callout && time >= shown.callout.from && time < shown.callout.until ? shown.callout : undefined
 
   // The hub can't see scrolling or clicks inside the flow. Where scrolling moves the next button, or step events don't
@@ -212,18 +197,18 @@ export function NavatticPane({ entry, tour }: { entry: DemoEntry; tour: AvatarTo
             )}
             {!live && <img src={shown.stillUrl} alt={`${tour.title}: ${shown.label}`} className="absolute inset-0 size-full" />}
             {target && !adrift && (
-              <TourCallout key={shown.id} box={target} pane={pane} card={roomy} copy={shown.action} tone={tour.callouts}>
+              <TourCallout key={shown.id} box={target} pane={pane} copy={shown.action} tone={tour.callouts}>
                 {controls}
               </TourCallout>
             )}
-            {guiding && roomy && (!target || adrift) && (
+            {guiding && (!target || adrift) && (
               <CalloutCard copy={shown.action} tone={tour.callouts} className="tour-callout-in absolute right-4 bottom-4 w-[260px] shadow-xl">
                 {controls}
               </CalloutCard>
             )}
             {!exploring && (
               <div aria-hidden className="absolute inset-0">
-                {callout && <TourCallout key={shown.id} box={callout.box} pane={pane} card={roomy} copy={callout} tone={tour.callouts} />}
+                {callout && <TourCallout key={shown.id} box={callout.box} pane={pane} copy={callout} tone={tour.callouts} />}
                 {aim && (
                   <span
                     className="absolute rounded-md border-2 border-primary shadow-[0_0_0_4px_color-mix(in_oklab,var(--action-primary),transparent_76%)]"
@@ -256,11 +241,6 @@ export function NavatticPane({ entry, tour }: { entry: DemoEntry; tour: AvatarTo
             )}
           </div>
         </div>
-        {guiding && !roomy && (
-          <CalloutCard copy={shown.action} tone={tour.callouts} className="rounded-none border-0">
-            {controls}
-          </CalloutCard>
-        )}
         {fullscreen && (
           <div className="flex h-16 shrink-0 items-center gap-3 bg-terminal-chrome px-3">
             <button

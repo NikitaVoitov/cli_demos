@@ -38,7 +38,7 @@ export function PaneFrame({
             <span className="size-2.5 rounded-full bg-terminal-dot-max" />
           </span>
         )}
-        <span className={cn(aside === undefined ? 'absolute inset-x-0 text-center' : 'font-semibold text-foreground')}>
+        <span className={cn(aside === undefined ? 'absolute inset-x-0 text-center' : 'font-semibold whitespace-nowrap text-foreground')}>
           {title}
         </span>
         {aside && <span className="ml-auto flex min-w-0 items-center gap-2 truncate">{aside}</span>}
