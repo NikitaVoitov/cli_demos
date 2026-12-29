@@ -15,7 +15,7 @@ export function TourStage({ entry, tour }: { entry: DemoEntry; tour: AvatarTour 
       </p>
       <div className="grid gap-3 min-[1100px]:grid-cols-[27fr_73fr]">
         <AvatarPane entry={entry} tour={tour} />
-        <NavatticPane tour={tour} />
+        <NavatticPane entry={entry} tour={tour} />
       </div>
       <ChapterProgress entry={entry} />
     </>

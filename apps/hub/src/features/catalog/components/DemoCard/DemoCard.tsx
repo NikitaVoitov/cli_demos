@@ -1,4 +1,4 @@
-import { GraduationCap, Play } from 'lucide-react'
+import { GraduationCap, Play, Presentation } from 'lucide-react'
 import { Tag } from '@/components/shared/Tag'
 import { PERSONAS } from '@/constants/taxonomy'
 import { hasWorkshop } from '@/features/workshop/utils/workshops'
@@ -34,7 +34,7 @@ export function DemoCard({ entry, selected, onSelect }: DemoCardProps) {
           </span>
         )}
       </span>
-      {(entry.facets.persona.length > 0 || workshop) && (
+      {(entry.facets.persona.length > 0 || workshop || entry.tour) && (
         <span className="flex items-start justify-between gap-3">
           {entry.facets.persona.length > 0 && (
             <span className="flex flex-wrap gap-1.5">
@@ -46,10 +46,20 @@ export function DemoCard({ entry, selected, onSelect }: DemoCardProps) {
               ))}
             </span>
           )}
-          {workshop && (
-            <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 py-1 text-tag text-muted-foreground">
-              <GraduationCap aria-hidden className="size-4" />
-              Workshop
+          {(workshop || entry.tour) && (
+            <span className="ml-auto flex shrink-0 flex-col items-end text-tag text-muted-foreground">
+              {entry.tour && (
+                <span className="inline-flex items-center gap-1.5 py-1">
+                  <Presentation aria-hidden className="size-4" />
+                  Guided tour
+                </span>
+              )}
+              {workshop && (
+                <span className="inline-flex items-center gap-1.5 py-1">
+                  <GraduationCap aria-hidden className="size-4" />
+                  Workshop
+                </span>
+              )}
             </span>
           )}
         </span>
@@ -57,7 +67,6 @@ export function DemoCard({ entry, selected, onSelect }: DemoCardProps) {
       {/* Agent first, then the Splunk pieces, then third-party tools, then status. */}
       <span className="flex flex-wrap gap-1.5">
         {entry.scenario.client && <Tag kind="agent">{entry.scenario.client.label}</Tag>}
-        {entry.tour && <Tag kind="tech">Guided tour</Tag>}
         {entry.facets.splunk.map((value) => (
           <Tag key={value} kind="splunk">
             {value}
