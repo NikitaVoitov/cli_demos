@@ -90,7 +90,17 @@ export interface Scenario {
     url: string
     flow: string
     viewport: { width: number; height: number }
-    steps: { id: string; at: string | number; click?: ClickTarget }[]
+    /** The callout cards' color: the opposite of the captured screens, so they stand out. Default dark. */
+    callouts?: 'dark' | 'light'
+    steps: {
+      id: string
+      at: string | number
+      click?: ClickTarget
+      /** A control to point out from `at` seconds until the guide moves on, or until `until`. */
+      callout?: { at: number; until?: number; box: ClickTarget }
+      /** Scrolling this screen moves the next button, so its callout can't stay on it. */
+      scrolls?: boolean
+    }[]
   }
 }
 
@@ -99,6 +109,15 @@ export interface ClickTarget {
   y: number
   w: number
   h: number
+  /** Where its callout goes; by default beside it, wherever there is room. */
+  side?: CalloutSide
+}
+
+export type CalloutSide = 'right' | 'left' | 'below'
+
+export interface CalloutCopy {
+  title: string
+  text: string
 }
 
 /** Spoken lines on the cast clock; `pipeline/narrate.py` turns them into `audio` and `captions`. */
@@ -144,8 +163,11 @@ export interface Content {
   }
   /** Copy for the n8n canvas pane: its header, the canvas's accessible description, and callouts by ID. */
   workflow?: { title?: string; object?: string; alt: string; callouts?: Record<string, string> }
-  /** Header of an avatar tour's Navattic pane, and the name of each screen by step ID. */
-  navattic?: { title: string; steps: Record<string, string> }
+  /**
+   * Header of an avatar tour's Navattic pane, and each screen's copy by step ID: its name, what the callout says while
+   * the guide talks, and what to do next when the visitor has control.
+   */
+  navattic?: { title: string; steps: Record<string, { label: string; callout?: CalloutCopy; action: CalloutCopy }> }
   /** Labels for the architecture diagram; the browser boxes appear only for demos with a browser pane. */
   /** `agent` names the recorded client in the flow diagrams that take it (default Cursor CLI). */
   flow?: { mcp?: string; agent?: string; kind?: 'sdk' | 'jira' | 'cdtsm' | 'notebook' | 'phishing' | 'saia' | 'dac' | 'fraud' | 'mcp-setup' }
@@ -232,6 +254,9 @@ export interface TourStep {
   label: string
   stillUrl: string
   click?: ClickTarget
+  callout?: CalloutCopy & { from: number; until: number; box: ClickTarget }
+  action: CalloutCopy
+  scrolls: boolean
 }
 
 export interface AvatarTour {
@@ -241,6 +266,7 @@ export interface AvatarTour {
   /** The Navattic flow, opened at its first step. */
   flowUrl: string
   viewport: { width: number; height: number }
+  callouts: 'dark' | 'light'
   title: string
   steps: TourStep[]
 }

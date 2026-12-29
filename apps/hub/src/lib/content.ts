@@ -145,13 +145,26 @@ function resolveTour(scenario: Scenario, content: Content, chapters: Chapter[], 
   if (!avatar || !navattic) return fail('needs both an avatar and a navattic block')
   const copy = content.navattic ?? fail('has no navattic copy in content.yaml')
   const file = (src: string) => assetUrls[`${dir}/${src}`] ?? fail(`file ${src} is missing`)
-  const steps = navattic.steps.map(({ id, at, click }) => ({
-    id,
-    from: typeof at === 'number' ? at : (chapters.find((c) => c.id === at)?.t ?? fail(`step "${id}" points at unknown chapter "${at}"`)),
-    label: copy.steps[id] ?? fail(`step "${id}" has no name in content.yaml`),
-    stillUrl: file(`artifacts/screen-${id}.png`),
-    click,
-  }))
+  const startOf = (id: string, at: string | number) =>
+    typeof at === 'number' ? at : (chapters.find((c) => c.id === at)?.t ?? fail(`step "${id}" points at unknown chapter "${at}"`))
+  const steps = navattic.steps.map(({ id, at, click, callout, scrolls }, i) => {
+    const from = startOf(id, at)
+    const text = copy.steps[id] ?? fail(`step "${id}" has no copy in content.yaml`)
+    if (Boolean(callout) !== Boolean(text.callout)) fail(`step "${id}" needs its callout in both scenario.yaml and content.yaml`)
+    const next = navattic.steps[i + 1]
+    const leaves = next ? startOf(next.id, next.at) : Infinity
+    if (callout && (callout.at < from || callout.at >= leaves)) fail(`step "${id}" shows its callout while another screen is up`)
+    return {
+      id,
+      from,
+      label: text.label,
+      stillUrl: file(`artifacts/screen-${id}.png`),
+      click,
+      callout: callout && { ...text.callout!, from: callout.at, until: Math.min(callout.until ?? Infinity, leaves), box: callout.box },
+      action: text.action,
+      scrolls: scrolls ?? false,
+    }
+  })
   if (steps[0]?.from !== 0) fail('has to start its first step at 0')
   if (steps.some((step, i) => i > 0 && step.from <= steps[i - 1].from)) fail('steps are not in time order')
   return {
@@ -160,6 +173,7 @@ function resolveTour(scenario: Scenario, content: Content, chapters: Chapter[], 
     duration: avatar.duration,
     flowUrl: `${navattic.url}?g=${navattic.flow}&s=0`,
     viewport: navattic.viewport,
+    callouts: navattic.callouts ?? 'dark',
     title: copy.title,
     steps,
   }

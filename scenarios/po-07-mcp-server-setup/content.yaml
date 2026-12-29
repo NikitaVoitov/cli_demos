@@ -16,13 +16,35 @@ chapters:
   connect: Connect the agent
 navattic:
   title: Splunk Web
+  # `callout` shows while the guide talks: add to what she says, don't repeat it. `action` shows when the visitor has
+  # control: the next thing to click, and why.
   steps:
-    server-running: Splunk MCP Server
-    tools: Tools
-    server-url: Server
-    tokens: Encrypted Tokens
-    token-dialog: Create encrypted token
-    token-created: Encrypted token created
-    client-setup: MCP client setup
+    server-running:
+      label: Splunk MCP Server
+      callout: { title: Ready to use, text: The app is already on. }
+      action: { title: Select Tools, text: See what your agent can use. }
+    tools:
+      label: Tools
+      callout: { title: Tool access, text: Activate only what this agent needs. }
+      action: { title: Select Server, text: Find the address and the limits. }
+    server-url:
+      label: Server
+      callout: { title: Server address, text: Your agent connects here. }
+      action: { title: Select Encrypted Tokens, text: This is where you make a key. }
+    tokens:
+      label: Encrypted Tokens
+      action: { title: Select Create token, text: Start a key for your agent. }
+    token-dialog:
+      label: Create encrypted token
+      callout: { title: One user, text: Pick one with the least access. }
+      action: { title: Select Create, text: Splunk makes the token for this user. }
+    token-created:
+      label: Encrypted token created
+      callout: { title: Shown once, text: Copy it before you close this. }
+      action: { title: Open the client setup, text: See what to paste into your agent. }
+    client-setup:
+      label: MCP client setup
+      callout: { title: Ready to paste, text: The address and token are filled in. }
+      action: { title: That's the whole setup, text: "Paste this into your agent, then restart it." }
 flow: { kind: mcp-setup }
 display: { hidden: false, featured: false, order: 35 }

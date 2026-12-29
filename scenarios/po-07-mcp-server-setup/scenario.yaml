@@ -17,20 +17,42 @@ chapters:
   - { id: token, t: 27.2 }
   - { id: connect, t: 47.8 }
 
-# Each step is one screen of the flow, in order. `click` is what the guide clicks on the screen before it, as
-# fractions of the captured viewport.
+# Each step is one screen of the flow, in order. `click` is what the guide clicks on the screen before it, and
+# `callout` is the control to point out while the guide mentions it. Boxes are fractions of the captured viewport.
+# `scrolls` marks a screen where scrolling moves the next button.
 navattic:
   url: https://cisco-full-stack-observability.navattic.com/7ti0iq5
   flow: cmy8he968000j02mi7mm4guu8
   viewport: { width: 1280, height: 800 }
+  callouts: dark
   steps:
-    - { id: server-running, at: running }
-    - { id: tools, at: tools, click: { x: 0.2262, y: 0.2929, w: 0.0286, h: 0.04 } }
-    - { id: server-url, at: server, click: { x: 0.3533, y: 0.2929, w: 0.0356, h: 0.04 } }
-    - { id: tokens, at: token, click: { x: 0.1109, y: 0.2929, w: 0.0965, h: 0.04 } }
-    - { id: token-dialog, at: 33.1, click: { x: 0.9011, y: 0.4466, w: 0.0802, h: 0.04 } }
-    - { id: token-created, at: 41, click: { x: 0.6062, y: 0.7575, w: 0.0625, h: 0.04 } }
-    - { id: client-setup, at: connect, click: { x: 0.3312, y: 0.4713, w: 0.3375, h: 0.0462 } }
+    - id: server-running
+      at: running
+      callout: { at: 6.9, box: { x: 0.3365, y: 0.103, w: 0.052, h: 0.036 } }
+    - id: tools
+      at: tools
+      click: { x: 0.2262, y: 0.2929, w: 0.0286, h: 0.04, side: below }
+      callout: { at: 14.8, box: { x: 0.66, y: 0.531, w: 0.315, h: 0.45 } }
+      scrolls: true
+    - id: server-url
+      at: server
+      click: { x: 0.3533, y: 0.2929, w: 0.0356, h: 0.04, side: below }
+      callout: { at: 22.4, box: { x: 0.113, y: 0.475, w: 0.482, h: 0.041 } }
+    - id: tokens
+      at: token
+      click: { x: 0.1109, y: 0.2929, w: 0.0965, h: 0.04, side: below }
+    - id: token-dialog
+      at: 33.1
+      click: { x: 0.9011, y: 0.4466, w: 0.0802, h: 0.04 }
+      callout: { at: 33.6, box: { x: 0.332, y: 0.253, w: 0.338, h: 0.043 } }
+    - id: token-created
+      at: 41
+      click: { x: 0.6062, y: 0.7575, w: 0.0625, h: 0.04 }
+      callout: { at: 42.9, box: { x: 0.3312, y: 0.3137, w: 0.3375, h: 0.105 } }
+    - id: client-setup
+      at: connect
+      click: { x: 0.3312, y: 0.4713, w: 0.3375, h: 0.0462 }
+      callout: { at: 49.4, until: 55.6, box: { x: 0.344, y: 0.615, w: 0.3235, h: 0.285 } }
 
 narration:
   audio: artifacts/narration.mp3

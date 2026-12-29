@@ -1,0 +1,59 @@
+/* The gradient outline: a filled box with its middle masked out, so the control under it stays clear. */
+.tour-highlight {
+  position: absolute;
+  border-radius: var(--radius-lg);
+  padding: 2px;
+  background: var(--callout-highlight);
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+.tour-highlight-glow {
+  position: absolute;
+  border-radius: var(--radius-lg);
+  box-shadow:
+    0 0 0 4px color-mix(in oklab, var(--action-primary), transparent 86%),
+    0 6px 26px color-mix(in oklab, var(--action-primary), transparent 78%);
+}
+
+.tour-callout {
+  --bg: var(--callout-dark-bg);
+  --edge: var(--callout-dark-border);
+  --title: var(--callout-dark-title);
+  --text: var(--callout-dark-text);
+  border: 1px solid var(--edge);
+  background: var(--bg);
+  color: var(--text);
+}
+.tour-callout[data-tone='light'] {
+  --bg: var(--callout-light-bg);
+  --edge: var(--callout-light-border);
+  --title: var(--callout-light-title);
+  --text: var(--callout-light-text);
+}
+.tour-callout-title {
+  color: var(--title);
+}
+.tour-callout-arrow {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--edge);
+  border-top: 0;
+  border-right: 0;
+  background: var(--bg);
+}
+
+.tour-callout-in {
+  animation: tour-callout-in 0.25s ease-out;
+}
+@keyframes tour-callout-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-callout-in {
+    animation: none;
+  }
+}

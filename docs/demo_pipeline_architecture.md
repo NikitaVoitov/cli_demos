@@ -498,6 +498,8 @@ A demo about Splunk Web needs no terminal. An AI presenter on the left (27% of t
 - **Driving it.** Navattic's documented SDK only listens. `useNavatticFlow` moves the flow with `navattic:preview-keydown`, which its player accepts but Navattic doesn't document, and trusts the `VIEW_STEP` events it sends back. Navattic can change this without notice.
 - **Fallback.** `artifacts/screen-<step>.png` shows until the flow loads, and for the whole tour if Navattic is down, unpublished, or stops answering. The guide, captions, cursor, and chapters keep working; only **Take control** goes away.
 - **Take control.** The tour pauses and the visitor clicks through the real flow. Playing or seeking returns the flow to the guide's screen.
+- **Callouts.** The hub draws them, not Navattic, so they follow the narration, match the hub, and work over the stills. While the guide talks, `steps[].callout` outlines the control she is describing, and leaves before the pointer moves on. When the visitor has control, the callout moves to the next button, with Back and Next. The words are in `content.yaml` (`callout`, `action`). `navattic.callouts` sets the card's tone: the opposite of the captured screens.
+- **Scrolling.** The hub can't see scrolling inside the flow. On a screen marked `scrolls`, a cover handles the click until the visitor scrolls; then the callout moves to the corner and offers to bring the button back. The same cover handles clicks when Navattic's step events are blocked.
 - **Privacy.** Navattic also publishes the URL each screen was captured from, so rewriting the page isn't enough to hide a stack's hostname. Navattic records visitor events in the workspace that owns the flow.
 
 ## 1. Target design at a glance

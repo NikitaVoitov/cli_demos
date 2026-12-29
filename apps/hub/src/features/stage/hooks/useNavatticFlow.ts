@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { AvatarTour } from '@/types/content.types'
 
 /** Past this, the pane keeps showing stills instead of waiting for Navattic. */
@@ -18,8 +18,12 @@ const ACK_MS = 1_200
 export function useNavatticFlow(frameRef: RefObject<HTMLIFrameElement | null>, tour: AvatarTour, target: number | null) {
   const [phase, setPhase] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [screen, setScreen] = useState(0)
+  /** Whether step events arrive. Without them, a click inside the flow goes unseen. */
+  const [tracked, setTracked] = useState(false)
   const targetRef = useRef<number | null>(target)
   const syncRef = useRef<() => void>(() => {})
+  const moveRef = useRef<(delta: number) => void>(() => {})
+  const rewindRef = useRef<() => void>(() => {})
 
   useEffect(() => {
     const origin = new URL(tour.flowUrl).origin
@@ -28,20 +32,26 @@ export function useNavatticFlow(frameRef: RefObject<HTMLIFrameElement | null>, t
     let ackTimer: number | undefined
     let firstTimer: number | undefined
     let missed = 0
+    let seen = false
+    /** Set while stepping away and back, which puts a scrolled screen back at its top. */
+    let returnTo: number | null = null
 
     const arrive = (step: number) => {
       window.clearTimeout(ackTimer)
       waiting = false
       at = step
-      setScreen(step)
       setPhase('ready')
+      if (returnTo !== null && step !== returnTo && targetRef.current === null) {
+        send(returnTo)
+        return
+      }
+      returnTo = null
+      setScreen(step)
       sync()
     }
 
-    const sync = () => {
-      const goal = targetRef.current
-      if (goal === null || at === null || waiting || at === goal) return
-      const next = at + Math.sign(goal - at)
+    const send = (next: number) => {
+      if (at === null) return
       waiting = true
       frameRef.current?.contentWindow?.postMessage(
         { kind: 'navattic:preview-keydown', key: next > at ? 'ArrowRight' : 'ArrowLeft', force: true },
@@ -57,8 +67,22 @@ export function useNavatticFlow(frameRef: RefObject<HTMLIFrameElement | null>, t
         arrive(next)
       }, ACK_MS)
     }
-    let seen = false
+
+    const sync = () => {
+      const goal = targetRef.current
+      if (goal === null || at === null || waiting || at === goal) return
+      send(at + Math.sign(goal - at))
+    }
     syncRef.current = sync
+    moveRef.current = (delta) => {
+      const next = at === null ? -1 : at + delta
+      if (!waiting && next >= 0 && next < tour.steps.length) send(next)
+    }
+    rewindRef.current = () => {
+      if (at === null || waiting) return
+      returnTo = at
+      send(at + 1 < tour.steps.length ? at + 1 : at - 1)
+    }
 
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== origin || event.source !== frameRef.current?.contentWindow) return
@@ -73,6 +97,7 @@ export function useNavatticFlow(frameRef: RefObject<HTMLIFrameElement | null>, t
         window.clearTimeout(readyTimer)
         window.clearTimeout(firstTimer)
         seen = true
+        setTracked(true)
         missed = 0
         arrive(data.step.indx)
       }
@@ -83,6 +108,8 @@ export function useNavatticFlow(frameRef: RefObject<HTMLIFrameElement | null>, t
       window.removeEventListener('message', onMessage)
       for (const timer of [readyTimer, firstTimer, ackTimer]) window.clearTimeout(timer)
       syncRef.current = () => {}
+      moveRef.current = () => {}
+      rewindRef.current = () => {}
     }
   }, [frameRef, tour])
 
@@ -91,5 +118,9 @@ export function useNavatticFlow(frameRef: RefObject<HTMLIFrameElement | null>, t
     syncRef.current()
   }, [target])
 
-  return { phase, screen }
+  /** One screen forward or back, while the visitor has control. */
+  const move = useCallback((delta: number) => moveRef.current(delta), [])
+  /** Scrolls the current screen back to where it was captured. */
+  const rewind = useCallback(() => rewindRef.current(), [])
+  return { phase, screen, tracked, move, rewind }
 }
