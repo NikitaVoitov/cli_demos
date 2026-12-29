@@ -10,6 +10,15 @@
     "url": "https://splk.headless.colide.ai"
   },
   "homepage": "https://splk.headless.colide.ai",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/NikitaVoitov/cli_demos.git"
+  },
+  "support": "https://github.com/NikitaVoitov/cli_demos/issues",
+  "license": "Apache-2.0",
+  "privacy_policies": [
+    "https://www.splunk.com/en_us/pdfs/legal/privacy-policy/splunk-privacy-policy-sept-2024.pdf"
+  ],
   "icon": "icon.png",
   "keywords": [
     "splunk",
@@ -29,6 +38,7 @@
     }
   },
   "compatibility": {
+    "claude_desktop": ">=20.0.0",
     "platforms": [
       "darwin",
       "win32"

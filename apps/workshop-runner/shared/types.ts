@@ -192,6 +192,14 @@ export interface Connection {
 
 export type ViewKind = "wizard" | "guide" | "card" | "update";
 
+/** What a tool that opens a view tells it. */
+export interface Shown {
+  workshop: string;
+  view: ViewKind;
+  /** When it was opened. The chat keeps every view, and only the newest one of each kind stays active. */
+  openedAt: number;
+}
+
 /** Everything the view needs to draw itself. */
 export interface ViewData {
   manifest: WorkshopManifest;

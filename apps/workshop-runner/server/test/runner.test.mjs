@@ -479,14 +479,33 @@ test("a new build of the wizard has a new address, because Claude keeps the old 
   const { createHash } = await import("node:crypto");
   const { runner } = await open(t);
   const html = readFileSync(path.resolve(import.meta.dirname, "../../dist/mcpb/server/wizard.html"), "utf8");
-  const [{ uri }] = (await runner.client.listResources()).resources;
-  assert.ok(uri.includes(createHash("sha256").update(html).digest("hex").slice(0, 12)), uri);
+  const uris = (await runner.client.listResources()).resources.map((r) => r.uri);
+  assert.equal(uris.length, 2);
+  for (const uri of uris) assert.ok(uri.includes(createHash("sha256").update(html).digest("hex").slice(0, 12)), uri);
   const { tools } = await runner.client.listTools();
-  assert.ok(tools.filter((x) => x._meta?.ui).every((x) => x._meta.ui.resourceUri === uri));
+  assert.ok(tools.filter((x) => x._meta?.ui).every((x) => uris.includes(x._meta.ui.resourceUri)));
   // Every tool this wizard calls exists in this server.
   const names = new Set(tools.map((x) => x.name));
   const used = [...new Set(html.match(/wizard_[a-z_]+/g))];
   assert.ok(used.length >= 8 && used.every((n) => names.has(n)), used.join());
+});
+
+test("the guide asks for the panel, the step card stays in the chat, and every view knows its age", async (t) => {
+  const { runner } = await open(t);
+  const { tools } = await runner.client.listTools();
+  const page = async (name) => (await runner.client.readResource({ uri: tools.find((x) => x.name === name)._meta.ui.resourceUri })).contents[0];
+  for (const name of ["workshop_start", "workshop_show_guide"]) {
+    const { _meta, text } = await page(name);
+    assert.deepEqual([_meta.ui.availableDisplayModes, _meta.ui.preferredDisplayMode], [["inline", "fullscreen"], "fullscreen"]);
+    assert.doesNotMatch(text.slice(0, 200), /data-view/);
+  }
+  const card = await page("workshop_show_step");
+  assert.deepEqual([card._meta.ui.availableDisplayModes, card._meta.ui.preferredDisplayMode], [["inline"], undefined]);
+  assert.match(card.text.slice(0, 200), /<html data-view="card"/);
+
+  const opened = await Promise.all(["workshop_show_guide", "workshop_show_step", "workshop_show_guide"].map((name) => runner.call(name)));
+  const times = opened.map((r) => r.structuredContent.openedAt);
+  assert.ok(new Set(times).size === 3 && times.every((time) => Math.abs(Date.now() - time) < 60_000), times.join());
 });
 
 test("a workshop is found by its title, and the title works in every tool", async (t) => {
@@ -586,6 +605,30 @@ test("two processes that start setup at once load the data once", async (t) => {
     assert.deepEqual([...splunk.state.indexes.keys()], ["main"]);
     splunk.state.calls.length = 0;
   }
+});
+
+test("a keychain that is locked or refuses says so, instead of looking empty", async () => {
+  const { keychain, secretsIn } = await import("../src/secrets.ts");
+  const refuse = () => {
+    throw new Error("User interaction is not allowed.");
+  };
+  class Locked {
+    getPassword = this.constructor.name === "Later" ? async () => refuse() : refuse;
+    setPassword = refuse;
+    deletePassword = refuse;
+  }
+  class Later extends Locked {}
+  const locked = secretsIn(() => keychain({ Entry: Locked, AsyncEntry: Later }));
+  await assert.rejects(locked.get("t"), /keychain didn't let the extension read a token \(User interaction is not allowed\)\. Unlock it/);
+  assert.throws(() => locked.set("t", "x"), /save a token/);
+  assert.throws(() => locked.remove("t"), /delete a token/);
+  class Empty {
+    getPassword = async () => null;
+    deletePassword = () => false;
+  }
+  const empty = secretsIn(() => keychain({ Entry: Empty, AsyncEntry: Empty }));
+  assert.equal(await empty.get("t"), null);
+  empty.remove("t");
 });
 
 test("a token that is too long for one keychain entry is kept in several", async () => {

@@ -1,6 +1,4 @@
 // Starts the packed runner the way Claude Desktop does, and talks to it over stdio.
-import { spawn } from "node:child_process";
-import { createReadStream, existsSync } from "node:fs";
 import http from "node:http";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";

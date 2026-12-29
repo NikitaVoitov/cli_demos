@@ -1,4 +1,5 @@
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -14,7 +15,9 @@ function prototypeWorkshop(): Plugin {
     configureServer(server) {
       server.middlewares.use("/prototype-workshop.json", async (_req, res) => {
         try {
-          const { buildWorkshops } = await import("../../hub/plugins/workshops.ts");
+          // Not a plain import: Vite would follow it for every build, and the hub's own packages aren't needed to pack.
+          const plugin = pathToFileURL(path.join(root, "../../hub/plugins/workshops.ts")).href;
+          const { buildWorkshops } = await import(plugin);
           const { manifests } = buildWorkshops(path.join(root, "../../../scenarios"), path.join(root, ".."));
           res.setHeader("Content-Type", "application/json");
           res.end(JSON.stringify(manifests[0]));

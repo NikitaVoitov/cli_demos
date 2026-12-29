@@ -51,7 +51,7 @@ for (const platform of ["darwin-arm64", "darwin-x64", "win32-x64-msvc", "win32-a
 }
 
 const manifest = JSON.parse(readFileSync(path.join(root, "mcpb/manifest.json"), "utf8"));
-cpSync(path.join(root, "mcpb/icon.png"), path.join(out, "icon.png"));
+for (const file of ["mcpb/icon.png", "LICENSE"]) cpSync(path.join(root, file), path.join(out, path.basename(file)));
 
 // The tool list on the extension's page comes from the built server, so it can't go out of date.
 const require = createRequire(path.join(server, "package.json"));
