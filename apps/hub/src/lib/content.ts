@@ -1,6 +1,7 @@
 import { CATEGORIES, FACET_GROUPS, type FacetGroupId } from '@/constants/taxonomy'
 import { gateCopy, gatesOf } from '@/lib/gates'
 import type {
+  AvatarTour,
   Caption,
   Chapter,
   Content,
@@ -23,7 +24,7 @@ const rawJson = import.meta.glob<string>('@scenarios/*/artifacts/*.{json,py,ipyn
   query: '?raw',
   import: 'default',
 })
-const assetUrls = import.meta.glob<string>('@scenarios/*/artifacts/*.{cast,png,mp3}', { eager: true, query: '?url', import: 'default' })
+const assetUrls = import.meta.glob<string>('@scenarios/*/artifacts/*.{cast,png,mp3,mp4}', { eager: true, query: '?url', import: 'default' })
 const rawText = import.meta.glob<string>('@scenarios/*/artifacts/*.{yml,yaml,conf,md,spl,txt}', {
   eager: true,
   query: '?raw',
@@ -134,8 +135,54 @@ function resolveNotebookPane(scenario: Scenario, dir: string): NotebookPane | un
   return { title: pane.notebook, castUrl, rows, cols, frames }
 }
 
+/** The `avatar` and `navattic` blocks, checked against content.yaml and the published files. */
+function resolveTour(scenario: Scenario, content: Content, chapters: Chapter[], dir: string): AvatarTour | undefined {
+  const { avatar, navattic } = scenario
+  if (!avatar && !navattic) return undefined
+  const fail = (message: string): never => {
+    throw new Error(`${scenario.id}: avatar tour ${message}`)
+  }
+  if (!avatar || !navattic) return fail('needs both an avatar and a navattic block')
+  const copy = content.navattic ?? fail('has no navattic copy in content.yaml')
+  const file = (src: string) => assetUrls[`${dir}/${src}`] ?? fail(`file ${src} is missing`)
+  const steps = navattic.steps.map(({ id, at, click }) => ({
+    id,
+    from: typeof at === 'number' ? at : (chapters.find((c) => c.id === at)?.t ?? fail(`step "${id}" points at unknown chapter "${at}"`)),
+    label: copy.steps[id] ?? fail(`step "${id}" has no name in content.yaml`),
+    stillUrl: file(`artifacts/screen-${id}.png`),
+    click,
+  }))
+  if (steps[0]?.from !== 0) fail('has to start its first step at 0')
+  if (steps.some((step, i) => i > 0 && step.from <= steps[i - 1].from)) fail('steps are not in time order')
+  return {
+    videoUrl: file(avatar.src),
+    posterUrl: file(avatar.poster),
+    duration: avatar.duration,
+    flowUrl: `${navattic.url}?g=${navattic.flow}&s=0`,
+    viewport: navattic.viewport,
+    title: copy.title,
+    steps,
+  }
+}
+
+/** A tour has no session log, so its transcript is what the guide says, by chapter. */
+function tourTranscript(chapters: Chapter[], captions: Caption[], tour: AvatarTour): Transcript {
+  return {
+    chapters: chapters.map((chapter, i) => {
+      const until = chapters[i + 1]?.t ?? Infinity
+      const within = (t: number) => t >= chapter.t && t < until
+      return {
+        id: chapter.id,
+        summary: tour.steps.filter((step) => within(step.from)).map((step) => step.label).join(', then '),
+        entries: captions.filter((c) => within(c.start)).map((c) => ({ kind: 'guide' as const, t: c.start, text: c.text })),
+      }
+    }),
+  }
+}
+
 /** "zsh — github copilot cli": the shell, then the client as people name it. */
 function terminalTitle(scenario: Scenario) {
+  if (!scenario.client) return scenario.terminal?.title ?? 'zsh'
   const { name, label } = scenario.client
   return scenario.terminal?.title ?? `zsh — ${(label + (name.endsWith('-cli') ? ' CLI' : '')).toLowerCase()}`
 }
@@ -148,7 +195,7 @@ function buildEntry(scenarioPath: string): DemoEntry {
 
   const facets: Record<FacetGroupId, string[]> = {
     persona: content.taxonomy.personas ?? [],
-    agent: [scenario.client.label],
+    agent: scenario.client ? [scenario.client.label] : [],
     splunk: content.taxonomy.splunk,
     technologies: content.taxonomy.technologies,
   }
@@ -177,7 +224,7 @@ function buildEntry(scenarioPath: string): DemoEntry {
     throw new Error(`${scenario.id}: a demo with screenshots and a workflow needs workflow.show to share the pane`)
   }
 
-  const playable = scenario.source === 'captured' && Boolean(scenario.cast)
+  const playable = scenario.source === 'captured' && Boolean(scenario.cast || scenario.avatar)
   const artifact = (relative?: string) => (relative ? `${dir}/${relative}` : undefined)
   const notebooks = Object.fromEntries(
     (scenario.artifacts?.notebooks ?? []).map((relative) => {
@@ -195,6 +242,9 @@ function buildEntry(scenarioPath: string): DemoEntry {
     }),
   )
 
+  const captions = loadCaptions(scenario, captionFiles[artifact(scenario.narration?.captions) ?? ''])
+  const tour = resolveTour(scenario, content, chapters, dir)
+
   return {
     id: scenario.id,
     scenario,
@@ -206,7 +256,8 @@ function buildEntry(scenarioPath: string): DemoEntry {
     chapters,
     castUrl: assetUrls[artifact(scenario.cast?.src) ?? ''],
     narrationUrl: assetUrls[artifact(scenario.narration?.audio) ?? ''],
-    captions: loadCaptions(scenario, captionFiles[artifact(scenario.narration?.captions) ?? '']),
+    captions,
+    tour,
     screenshotUrl: assetUrls[artifact(scenario.browser?.screenshot) ?? ''],
     browserSteps: (scenario.browser?.steps ?? []).map((step) => {
       const at = (mark: string | number | undefined, fallback: number) => {
@@ -228,7 +279,7 @@ function buildEntry(scenarioPath: string): DemoEntry {
     notebooks,
     files,
     notebookPane: resolveNotebookPane(scenario, dir),
-    transcript: transcripts[artifact(scenario.artifacts?.transcript) ?? ''],
+    transcript: tour ? tourTranscript(chapters, captions, tour) : transcripts[artifact(scenario.artifacts?.transcript) ?? ''],
     howItWorksHtml: howItWorks[`${dir}/how-it-works.md`],
     sequence: sequences[`${dir}/sequence.mmd`],
   }

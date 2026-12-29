@@ -45,7 +45,7 @@ jobs:
         run: |
           pip install -r pipeline/requirements.txt
           for dir in scenarios/*/; do
-            [ -f "$dir/artifacts/session.cast" ] || continue
+            [ -f "$dir/artifacts/session.cast" ] || [ -f "$dir/artifacts/avatar.mp4" ] || continue
             python -m pipeline.narrate "${dir%/}" --check
           done
 

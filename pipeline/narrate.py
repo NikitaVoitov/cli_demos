@@ -7,7 +7,8 @@
 Each line in `scenario.yaml` `narration.lines` starts at a chapter (`chapter: <id>` or `chapter: gate`, or a `gates` id,
 plus an optional `offset`) or at an absolute `t`. Clips come from the ElevenLabs CLI with the voice in recorder/voice.yaml
 (a scenario can override it) and are cached in .captures/<id>/narration/ by a hash of the spoken text, voice, and
-model, so editing one line only re-synthesizes that line.
+model, so editing one line only re-synthesizes that line. An optional `say` is what the voice gets instead of `text`: the
+same words plus delivery tags in square brackets. `--check` compares `text` only, so rerun after changing a `say`.
 
 A track is written only when every line fits: lines don't overlap, none runs past the end of the cast, none is
 still playing when the player pauses at a gate, and no stretch of silence is longer than `maxSilence`
@@ -244,9 +245,11 @@ def narrate(scenario_dir: Path, estimate: bool, check: bool) -> int:
         print(f"{scenario['id']}: narration is current" if not reasons else f"rerun python -m pipeline.narrate scenarios/{scenario['id']}")
         return 1 if reasons else 0
 
-    cast_end = scenario["cast"]["duration"]
+    # An avatar-led tour has no cast: its video is the clock.
+    cast_end = (scenario.get("avatar") or scenario["cast"])["duration"]
     gate_ts = [g["t"] for g in gate_list(scenario)]
-    texts = [spoken(line["text"], pronounce) for line in lines]
+    # `say` directs the delivery, such as "[excited] Here it is!"; captions always show `text`.
+    texts = [spoken(line.get("say", line["text"]), pronounce) for line in lines]
     max_silence = float(narration.get("maxSilence", house.get("maxSilence", 3.0)))
     transcript = scenario_dir / scenario.get("artifacts", {}).get("transcript", "artifacts/transcript.json")
     events = sorted(

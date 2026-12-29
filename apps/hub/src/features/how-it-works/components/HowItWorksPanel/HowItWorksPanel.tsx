@@ -5,6 +5,7 @@ import {
   FlowDiagram,
   FraudFlowDiagram,
   JiraFlowDiagram,
+  McpSetupFlowDiagram,
   NotebookFlowDiagram,
   PhishingFlowDiagram,
   SaiaFlowDiagram,
@@ -54,6 +55,8 @@ export function HowItWorksPanel({ entry }: { entry: DemoEntry }) {
             <NotebookFlowDiagram mcp={entry.content.flow.mcp} agent={entry.content.flow.agent} />
           ) : entry.content.flow?.kind === 'phishing' ? (
             <PhishingFlowDiagram agent={entry.content.flow.agent} />
+          ) : entry.content.flow?.kind === 'mcp-setup' ? (
+            <McpSetupFlowDiagram />
           ) : entry.content.flow?.kind === 'saia' ? (
             <SaiaFlowDiagram />
           ) : entry.content.flow?.kind === 'fraud' ? (

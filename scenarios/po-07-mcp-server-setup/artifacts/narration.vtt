@@ -1,0 +1,39 @@
+WEBVTT
+
+NOTE Narration by an AI voice: Matilda (XrExE9yKIg1WjnnlVkGX), eleven_v4.
+
+hello
+00:00:00.300 --> 00:00:01.980
+Hi there, and welcome!
+
+intro
+00:00:02.500 --> 00:00:09.700
+Want your AI agent to work with your Splunk data? Let's connect it! The Splunk MCP Server is already running here.
+
+tools
+00:00:10.700 --> 00:00:19.100
+First up, Tools. You decide what your agent can do: list indexes, run searches, and more. You're in charge!
+
+server
+00:00:20.000 --> 00:00:26.800
+Next, the Server tab. Here's the address your agent will call, plus limits on time and rows.
+
+token
+00:00:27.700 --> 00:00:32.580
+Now, the important part. Your agent needs a key, so let's make one!
+
+dialog
+00:00:33.500 --> 00:00:40.460
+It belongs to one user, so the agent gets only that user's access. And it expires on its own!
+
+created
+00:00:41.500 --> 00:00:47.420
+And here it is! But careful, you'll see it only once, so store it safely.
+
+connect
+00:00:48.300 --> 00:00:55.260
+And look, the setup is already written for you! Paste it into your agent, restart, and you're ready to go.
+
+outro
+00:00:55.900 --> 00:01:01.820
+Now your agent works with live Splunk data, and you stay in control. Happy Splunking!

@@ -5,6 +5,7 @@ import { ChapterProgress } from '../ChapterProgress/ChapterProgress'
 import { NotebookPane } from '../NotebookPane/NotebookPane'
 import { SplunkWebPane } from '../SplunkWebPane/SplunkWebPane'
 import { PaneFrame, TerminalPane } from '../TerminalPane/TerminalPane'
+import { TourStage } from '../TourStage/TourStage'
 import { WorkflowPane } from '../WorkflowPane/WorkflowPane'
 import { frameAt } from '../../utils/timeline'
 import { canvasStateAt } from '../../utils/workflowCanvas'
@@ -44,6 +45,8 @@ export function Stage({ entry }: { entry: DemoEntry }) {
       </PaneFrame>
     )
   }
+
+  if (entry.tour) return <TourStage entry={entry} tour={entry.tour} />
 
   const chapterTime = (id?: string) => entry.chapters.find((chapter) => chapter.id === id)?.t
   const showAt = chapterTime(entry.scenario.browser?.showAt) ?? Infinity

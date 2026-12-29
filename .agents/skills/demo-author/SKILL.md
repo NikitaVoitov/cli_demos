@@ -217,6 +217,17 @@ The 10.8 MDL docs block plain fetches (403); `curl` with a browser user agent or
 - **The hub has no formatter.** Don't run Prettier on `apps/hub`: its defaults rewrote whole files. Edit by hand and run `npm run lint`, `npx tsc -b`, and `npm run build`.
 - **Deploy:** a merge to `main` deploys only when the repo has `CLOUDFLARE_API_TOKEN` (an account token from the Edit Cloudflare Workers template, with the custom domain's zone) and `CLOUDFLARE_ACCOUNT_ID`. Check an account token with `GET /accounts/<id>/tokens/verify`; it answers 401 on `/user/tokens/verify`. After setting the secrets, `gh run rerun <id> --failed` deploys the commit that was already tested.
 
+## Avatar-led Navattic tours
+
+For a demo of Splunk Web with no terminal, copy `scenarios/po-07-mcp-server-setup` (design: §0.14). No capture, post, or transcript step runs; the transcript comes from the narration.
+
+1. Capture the screens into a Navattic flow of capture-only steps, with a click trigger on each target. Record each target's box as fractions of the viewport for `navattic.steps[].click`.
+2. Write `narration.lines` and run `python -m pipeline.narrate`. An optional `say` gives the voice delivery tags (`[excited] Here it is!`); captions show `text`.
+3. Give HeyGen `narration.mp3` as the audio, never a script, so the timing holds. Compress the result to 720x1280 as `artifacts/avatar.mp4`, and save a frame as `artifacts/avatar-poster.png`.
+4. Save one still per step from the published flow as `artifacts/screen-<step>.png`.
+5. Before publishing the flow, search what Navattic serves for the hostname, usernames, and tokens, including each capture's `originalUrl`.
+6. Test in a real browser window. Headless Chrome at 2x crops the scaled iframe.
+
 ## Verify in the hub
 
 - Check state, not wall-clock time. Headless browsers play the narrated player unevenly. Confirm the gate (the Approve button stays until clicked), the pane steps (image alt text), and the ending from the DOM.

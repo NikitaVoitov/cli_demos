@@ -56,7 +56,8 @@ export function DemoCard({ entry, selected, onSelect }: DemoCardProps) {
       )}
       {/* Agent first, then the Splunk pieces, then third-party tools, then status. */}
       <span className="flex flex-wrap gap-1.5">
-        <Tag kind="agent">{entry.scenario.client.label}</Tag>
+        {entry.scenario.client && <Tag kind="agent">{entry.scenario.client.label}</Tag>}
+        {entry.tour && <Tag kind="tech">Guided tour</Tag>}
         {entry.facets.splunk.map((value) => (
           <Tag key={value} kind="splunk">
             {value}

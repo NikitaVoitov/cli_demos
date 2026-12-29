@@ -1,4 +1,4 @@
-import { BookOpen, FileJson, Globe, Plug, Sparkles, Terminal, User, type LucideIcon } from 'lucide-react'
+import { BookOpen, CircleUserRound, FileJson, Globe, Plug, Sparkles, Terminal, User, type LucideIcon } from 'lucide-react'
 import { CodeBlock } from '@/components/shared/CodeBlock'
 import { Tag } from '@/components/shared/Tag'
 import { cn } from '@/lib/utils'
@@ -9,6 +9,7 @@ import { NotebookView } from '../NotebookView'
 const ACTORS: Record<Entry['kind'], { who: string; verb: string; Icon: LucideIcon; tone: string }> = {
   user: { who: 'You', verb: 'typed', Icon: User, tone: 'bg-muted text-foreground' },
   agent: { who: 'Agent', verb: 'said', Icon: Sparkles, tone: 'bg-foreground/10 text-foreground' },
+  guide: { who: 'Your guide', verb: 'said', Icon: CircleUserRound, tone: 'bg-primary/20 text-accent-pink' },
   shell: { who: 'Shell', verb: 'Agent ran', Icon: Terminal, tone: 'bg-success/15 text-success' },
   mcp: { who: 'Splunk MCP', verb: 'Agent called', Icon: Plug, tone: 'bg-primary/20 text-accent-pink' },
   browser: { who: 'Browser', verb: 'Agent ran', Icon: Globe, tone: 'bg-info/15 text-info' },
@@ -103,6 +104,7 @@ function Body({ entry, demo }: { entry: Entry; demo: DemoEntry }) {
     case 'user':
       return <p className="rounded-md border border-border bg-muted/50 px-3 py-2 text-body-sm">{entry.text}</p>
     case 'agent':
+    case 'guide':
       return <AgentText text={entry.text} />
     case 'shell':
     case 'browser':

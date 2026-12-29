@@ -24,8 +24,11 @@ interface PlaybackState {
   captionsOn: boolean
   /** True when the visitor muted the player's speaker; captions follow this and hide while muted. */
   muted: boolean
+  /** True while the visitor clicks through an avatar tour's screens; playing or seeking hands them back to the guide. */
+  exploring: boolean
   toggleCaptions: () => void
   setMuted: (muted: boolean) => void
+  setExploring: (exploring: boolean) => void
   setStatus: (status: PlaybackStatus) => void
   setTime: (time: number) => void
   setController: (controller: PlayerController | null) => void
@@ -44,12 +47,14 @@ export const usePlaybackStore = create<PlaybackState>((set, get) => ({
   controller: null,
   captionsOn: localStorage.getItem(CAPTIONS_KEY) !== 'off',
   muted: false,
+  exploring: false,
   toggleCaptions: () => {
     const captionsOn = !get().captionsOn
     localStorage.setItem(CAPTIONS_KEY, captionsOn ? 'on' : 'off')
     set({ captionsOn })
   },
   setMuted: (muted) => set({ muted }),
+  setExploring: (exploring) => set({ exploring }),
   setStatus: (status) => set({ status }),
   setTime: (time) => set({ time }),
   setController: (controller) => set({ controller }),
@@ -70,5 +75,5 @@ export const usePlaybackStore = create<PlaybackState>((set, get) => ({
     set({ decision: 'pending', gateIndex: 0, status: 'idle', time: 0 })
   },
   reset: (gateCount = 0) =>
-    set({ status: 'loading', decision: 'pending', gateIndex: 0, gateCount, time: 0, controller: null, muted: false }),
+    set({ status: 'loading', decision: 'pending', gateIndex: 0, gateCount, time: 0, controller: null, muted: false, exploring: false }),
 }))
