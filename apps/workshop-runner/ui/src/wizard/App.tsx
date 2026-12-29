@@ -169,6 +169,11 @@ export default function App({ runner, initial }: { runner: Runner; initial: View
           current={current}
           activity={activity()}
           message={message}
+          worked={[progress.searches, progress.skills, progress.actions].some((all) =>
+            all.some((x) => x.step === current),
+          )}
+          status={status[current]}
+          advance={advance}
           ask={ask}
           openGuide={() => {
             // The card stays in the chat, so Claude opens the guide.

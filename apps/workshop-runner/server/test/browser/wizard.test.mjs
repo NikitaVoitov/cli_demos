@@ -124,6 +124,25 @@ test("only the newest guide and the newest step card stay active", async (t) => 
   assert.deepEqual(errors, []);
 });
 
+test("the step card can mark the step done, and the guide follows", async (t) => {
+  const host = await open(t);
+  const { view, show, errors } = host;
+  await setUp(host);
+  await show("workshop_show_step");
+  const card = view("workshop_show_step");
+  await heading(card, /./).first().waitFor();
+  await card.getByText("STEP 1 OF").waitFor();
+  // Before Claude has worked on the step, asking is the main action.
+  assert.match(await button(card, "Ask Claude").getAttribute("class"), /solid/);
+  assert.match(await button(card, "Mark done").getAttribute("class"), /hollow/);
+  await button(card, "Mark done").click();
+  await card.getByText("STEP 2 OF").waitFor();
+  // The progress is saved, so a guide opened afterwards is on the same step.
+  await show("workshop_show_guide");
+  await view("workshop_show_guide").getByText("STEP 2 OF").waitFor();
+  assert.deepEqual(errors, []);
+});
+
 test("a chat without the panel shows the guide in the chat, without a button that does nothing", async (t) => {
   const { view, inPanel } = await open(t, "&panel=no");
   await button(view(), "Get started").waitFor();
