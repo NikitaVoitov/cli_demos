@@ -74,6 +74,13 @@ jobs:
           npm run pack
           npm test
 
+      - uses: actions/upload-artifact@v7
+        with:
+          name: workshop-extension
+          path: ${{ env.RUNNER }}/dist/splunk-workshop-runner.mcpb
+          retention-days: 7
+          if-no-files-found: error
+
       # The n8n canvas the hub serves is generated and git-ignored. Rebuild it only when its inputs change.
       - name: Restore the n8n canvas snapshot
         id: n8n
@@ -125,8 +132,43 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  deploy:
+  # The packed extension on every platform it ships for, with the real system keychain. Claude Desktop runs it with the
+  # processor type of its own build, so each one needs its own keychain library.
+  extension:
     needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel, windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ env.RUNNER }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ${{ env.RUNNER }}/server/package-lock.json
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: workshop-extension
+          path: ${{ env.RUNNER }}/dist
+
+      # Unpacked outside the repository, so it can't use the libraries installed here.
+      - name: Test the packed extension
+        run: |
+          npm ci --prefix server
+          node server/node_modules/@anthropic-ai/mcpb/dist/cli/cli.js unpack dist/splunk-workshop-runner.mcpb "$RUNNER_TEMP/extension"
+          WORKSHOP_ENTRY="$RUNNER_TEMP/extension/server/index.js" node --test server/test/platform.test.mjs
+
+  deploy:
+    needs: [test, extension]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
