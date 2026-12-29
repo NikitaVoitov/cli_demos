@@ -568,6 +568,59 @@ test("a token changed or forgotten in one process is not used by another", async
   assert.equal(await two.get("t", "s3"), null);
 });
 
+/** Runs `body` in `count` processes at once, with `store` and the process's number `me`. */
+async function processes(count, home, body) {
+  const { spawn } = await import("node:child_process");
+  const code = `const store = await import(${JSON.stringify(new URL("../src/store.ts", import.meta.url).href)}); const me = Number(process.env.ME); ${body}`;
+  const env = { ...process.env, WORKSHOP_HOME: home, WORKSHOP_SECRETS: "memory", WORKSHOP_HUB_URL: "http://localhost" };
+  const run = (me) =>
+    new Promise((done) => {
+      const child = spawn(process.execPath, ["--input-type=module", "-e", code], { env: { ...env, ME: String(me) }, stdio: ["ignore", "ignore", "pipe"] });
+      let errors = "";
+      child.stderr.on("data", (d) => (errors += d));
+      child.on("close", (exit) => done({ exit, errors }));
+    });
+  for (const { exit, errors } of await Promise.all(Array.from({ length: count }, (_, me) => run(me)))) assert.equal(exit, 0, errors);
+}
+
+test("processes that save the same workshop at once lose nothing", async () => {
+  const { mkdtempSync, mkdirSync, utimesSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const home = mkdtempSync(path.join(tmpdir(), "workshops-"));
+  const folder = path.join(home, ID);
+  const state = () => JSON.parse(readFileSync(path.join(folder, "state.json"), "utf8"));
+  await processes(3, home, `for (let i = 0; i < 300; i++) store.updateState("${ID}", (s) => void s.created.indexes.push(me + "-" + i));`);
+  assert.equal(new Set(state().created.indexes).size, 900);
+  assert.deepEqual(readdirSync(folder), ["state.json"], "no lock or temporary file stays");
+
+  // A process that was stopped while it saved doesn't block the others for good.
+  mkdirSync(path.join(folder, "state.lock"));
+  const old = new Date(Date.now() - 60_000);
+  utimesSync(path.join(folder, "state.lock"), old, old);
+  await processes(1, home, `store.updateState("${ID}", (s) => void (s.current = 3));`);
+  assert.equal(state().current, 3);
+});
+
+test("two processes that start setup at once load the data once", async (t) => {
+  const { splunk, runner } = await open(t);
+  const other = await startRunner({ hub: hub.url, splunk, home: runner.home });
+  t.after(() => other.close());
+  await other.call("workshop_start", { workshop: ID });
+  await other.call("wizard_save_connection", { deployment: "cloud", values: splunk.values() });
+  for (let round = 0; round < 3; round++) {
+    await runner.job("check");
+    await Promise.all([runner, other].map((r) => r.call("wizard_run_setup", { separate_copy: false })));
+    let p;
+    while ((p = await runner.progress()).job) await new Promise((done) => setTimeout(done, 20));
+    assert.deepEqual([p.error, failed(p), p.unlocked], [undefined, [], true]);
+    assert.equal(splunk.state.events.length, EVENTS);
+    assert.equal(splunk.state.calls.filter((c) => /POST .*indexes/.test(c)).length, splunk.state.indexes.size - 1, "each index is created once");
+    await runner.job("cleanup");
+    assert.deepEqual([...splunk.state.indexes.keys()], ["main"]);
+    splunk.state.calls.length = 0;
+  }
+});
+
 test("an install opens the demo site once per version, and only when it can be reached", async (t) => {
   const { chmodSync, mkdtempSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
