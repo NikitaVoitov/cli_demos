@@ -146,8 +146,8 @@ jobs:
 
   # The packed extension on every platform it ships for, with the real system keychain. Claude Desktop runs it with the
   # processor type of its own build, so each one needs its own keychain library. The package is built only from
-  # apps/workshop-runner, so other changes skip this; the test job still packs it and tests it on Linux. After editing this job, start the
-  # workflow by hand to try it.
+  # apps/workshop-runner, so other changes skip this; the test job still packs it and tests it on Linux. After editing
+  # this job, start the workflow by hand to try it.
   extension:
     needs: test
     if: needs.test.outputs.extension == 'true'
