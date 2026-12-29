@@ -12,12 +12,12 @@ import { FacetGroups } from '../FacetGroups/FacetGroups'
 
 export function DemoDrawer() {
   const [open, setOpen] = useState(false)
-  const workshopFilter = useId()
+  const formatFilter = useId()
   const selectedId = useCatalogStore((state) => state.selectedId)
   const select = useCatalogStore((state) => state.select)
-  const withWorkshop = useCatalogStore((state) => state.withWorkshop)
-  const setWithWorkshop = useCatalogStore((state) => state.setWithWorkshop)
-  const { results, total, activeFilters, workshopCount, hasWorkshops } = useCatalogView()
+  const formats = useCatalogStore((state) => state.formats)
+  const toggleFormat = useCatalogStore((state) => state.toggleFormat)
+  const { results, total, activeFilters, formatCounts } = useCatalogView()
 
   const triggerLabel = `Browse demos, ${results.length} of ${total} shown${
     activeFilters ? `, ${activeFilters} ${activeFilters === 1 ? 'filter' : 'filters'} active` : ''
@@ -60,21 +60,29 @@ export function DemoDrawer() {
               <h3 id="drawer-results" className="text-tag tracking-wider text-muted-foreground uppercase">
                 {results.length} {results.length === 1 ? 'demo' : 'demos'}
               </h3>
-              {hasWorkshops && (
-                <label
-                  htmlFor={workshopFilter}
-                  className="flex cursor-pointer items-center gap-2 py-1 text-[14px] leading-5 has-disabled:cursor-not-allowed has-disabled:text-muted-foreground"
-                >
-                  <Checkbox
-                    id={workshopFilter}
-                    checked={withWorkshop}
-                    disabled={workshopCount === 0 && !withWorkshop}
-                    onCheckedChange={(on) => setWithWorkshop(on === true)}
-                  />
-                  <span>
-                    With workshop <span className="text-muted-foreground">({workshopCount})</span>
-                  </span>
-                </label>
+              {formatCounts.length > 0 && (
+                <div role="group" aria-label="Format" className="flex flex-wrap justify-end gap-x-4">
+                  {formatCounts.map(({ id, label, count }) => {
+                    const checked = formats.includes(id)
+                    return (
+                      <label
+                        key={id}
+                        htmlFor={`${formatFilter}-${id}`}
+                        className="flex cursor-pointer items-center gap-2 py-1 text-[14px] leading-5 has-disabled:cursor-not-allowed has-disabled:text-muted-foreground"
+                      >
+                        <Checkbox
+                          id={`${formatFilter}-${id}`}
+                          checked={checked}
+                          disabled={count === 0 && !checked}
+                          onCheckedChange={() => toggleFormat(id)}
+                        />
+                        <span>
+                          {label} <span className="text-muted-foreground">({count})</span>
+                        </span>
+                      </label>
+                    )
+                  })}
+                </div>
               )}
             </div>
             <p role="status" className="sr-only">

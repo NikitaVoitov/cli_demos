@@ -4,11 +4,19 @@ import type { DemoEntry } from '@/types/content.types'
 
 export type FacetSelection = Record<FacetGroupId, string[]>
 
+/** Extra ways to take a demo in, shown at the right of its card. */
+export type DemoFormat = 'tour' | 'workshop'
+
+export const FORMATS: { id: DemoFormat; label: string; has: (entry: DemoEntry) => boolean }[] = [
+  { id: 'tour', label: 'Guided tour', has: (entry) => entry.tour !== undefined },
+  { id: 'workshop', label: 'Workshop', has: (entry) => hasWorkshop(entry.id) },
+]
+
 export interface CatalogFilters {
   category: string | null
   facets: FacetSelection
-  /** Only demos that can also be run as a workshop. */
-  withWorkshop: boolean
+  /** Only demos in one of these formats; empty means all. */
+  formats: DemoFormat[]
 }
 
 export const EMPTY_FACETS: FacetSelection = { persona: [], agent: [], splunk: [], technologies: [] }
@@ -16,13 +24,19 @@ export const EMPTY_FACETS: FacetSelection = { persona: [], agent: [], splunk: []
 interface MatchOptions {
   ignoreCategory?: boolean
   ignoreGroup?: FacetGroupId
-  ignoreWorkshop?: boolean
+  ignoreFormats?: boolean
 }
 
-/** Values within a group are ORed; groups, the category, and the workshop filter are ANDed. */
+/** Values within a group are ORed, and so are formats; groups, the category, and the formats are ANDed. */
 export function matches(entry: DemoEntry, filters: CatalogFilters, options: MatchOptions = {}) {
   if (!options.ignoreCategory && filters.category && entry.content.taxonomy.category !== filters.category) return false
-  if (!options.ignoreWorkshop && filters.withWorkshop && !hasWorkshop(entry.id)) return false
+  if (
+    !options.ignoreFormats &&
+    filters.formats.length > 0 &&
+    !FORMATS.some(({ id, has }) => filters.formats.includes(id) && has(entry))
+  ) {
+    return false
+  }
   return FACET_GROUPS.every(({ id }) => {
     if (id === options.ignoreGroup) return true
     const selected = filters.facets[id]
@@ -56,12 +70,13 @@ export function categoryCounts(entries: DemoEntry[], filters: CatalogFilters) {
   return { all: pool.length, byCategory }
 }
 
-/** How many demos the workshop filter leaves, given the other filters. */
-export function workshopCount(entries: DemoEntry[], filters: CatalogFilters) {
-  return entries.filter((entry) => hasWorkshop(entry.id) && matches(entry, filters, { ignoreWorkshop: true })).length
+/** The formats the catalog has, each with how many demos it leaves given the category and facets. */
+export function formatCounts(entries: DemoEntry[], filters: CatalogFilters) {
+  const pool = entries.filter((entry) => matches(entry, filters, { ignoreFormats: true }))
+  return FORMATS.filter(({ has }) => entries.some(has)).map(({ id, label, has }) => ({ id, label, count: pool.filter(has).length }))
 }
 
 export function activeFilterCount(filters: CatalogFilters) {
   const facets = Object.values(filters.facets).reduce((sum, values) => sum + values.length, 0)
-  return facets + (filters.category ? 1 : 0) + (filters.withWorkshop ? 1 : 0)
+  return facets + (filters.category ? 1 : 0) + filters.formats.length
 }
