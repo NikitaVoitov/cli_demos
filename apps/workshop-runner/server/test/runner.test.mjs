@@ -568,6 +568,50 @@ test("a token changed or forgotten in one process is not used by another", async
   assert.equal(await two.get("t", "s3"), null);
 });
 
+test("two processes that start setup at once load the data once", async (t) => {
+  const { splunk, runner } = await open(t);
+  const other = await startRunner({ hub: hub.url, splunk, home: runner.home });
+  t.after(() => other.close());
+  await other.call("workshop_start", { workshop: ID });
+  await other.call("wizard_save_connection", { deployment: "cloud", values: splunk.values() });
+  for (let round = 0; round < 3; round++) {
+    await runner.job("check");
+    await Promise.all([runner, other].map((r) => r.call("wizard_run_setup", { separate_copy: false })));
+    let p;
+    while ((p = await runner.progress()).job) await new Promise((done) => setTimeout(done, 20));
+    assert.deepEqual([p.error, failed(p), p.unlocked], [undefined, [], true]);
+    assert.equal(splunk.state.events.length, EVENTS);
+    assert.equal(splunk.state.calls.filter((c) => /POST .*indexes/.test(c)).length, splunk.state.indexes.size - 1, "each index is created once");
+    await runner.job("cleanup");
+    assert.deepEqual([...splunk.state.indexes.keys()], ["main"]);
+    splunk.state.calls.length = 0;
+  }
+});
+
+test("a token that is too long for one keychain entry is kept in several", async () => {
+  const { inParts } = await import("../src/secrets.ts");
+  const entries = new Map();
+  const store = inParts({ read: async (k) => entries.get(k) ?? null, write: (k, v) => void entries.set(k, v), delete: (k) => entries.delete(k) }, 4);
+  // Longer, exactly full, and shorter than before; the entries of the longer value don't stay.
+  for (const [value, count] of [["abcdefghij", 3], ["abcdefgh", 2], ["abcd", 1], ["abcdef", 2], ["ab", 1]]) {
+    store.write("t", value);
+    assert.deepEqual([await store.read("t"), entries.size], [value, count]);
+  }
+  store.write("t", "abcdefghij");
+  assert.deepEqual([store.delete("t"), entries.size, await store.read("t"), store.delete("t")], [true, 0, null, false]);
+});
+
+test("the extension has a keychain library for every platform it can be installed on", () => {
+  const dir = path.resolve(import.meta.dirname, "../../dist/mcpb");
+  const { platforms } = JSON.parse(readFileSync(path.join(dir, "manifest.json"), "utf8")).compatibility;
+  for (const platform of platforms) {
+    for (const processor of ["x64", "arm64"]) {
+      const name = `${platform}-${processor}${platform === "win32" ? "-msvc" : ""}`;
+      assert.ok(existsSync(path.join(dir, `node_modules/@napi-rs/keyring-${name}/keyring.${name}.node`)), name);
+    }
+  }
+});
+
 test("an install opens the demo site once per version, and only when it can be reached", async (t) => {
   const { chmodSync, mkdtempSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");

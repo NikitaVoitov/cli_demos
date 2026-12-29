@@ -5,7 +5,39 @@ const SERVICE = "Splunk Workshop Runner";
 export interface Store {
   read(key: string): Promise<string | null>;
   write(key: string, value: string): void;
-  delete(key: string): void;
+  /** Whether it was there. */
+  delete(key: string): boolean;
+}
+
+/** Windows keeps at most 2,560 bytes in an entry, two for each character, and tokens can be longer. */
+const LONGEST = process.platform === "win32" ? 1_280 : Infinity;
+
+/** Keeps a value that is too long for one entry in several: `key`, `key#2`, `key#3`. */
+export function inParts(store: Store, longest: number): Store {
+  const part = (key: string, n: number) => (n === 1 ? key : `${key}#${n}`);
+  const deleteFrom = (key: string, first: number) => {
+    let n = first;
+    while (store.delete(part(key, n))) n++;
+    return n > first;
+  };
+  return {
+    async read(key) {
+      let value = await store.read(key);
+      // Only a full part can have another one after it.
+      for (let n = 2, last = value; last?.length === longest; n++) {
+        last = await store.read(part(key, n));
+        value += last ?? "";
+      }
+      return value;
+    },
+    write(key, value) {
+      const count = Math.max(1, Math.ceil(value.length / longest));
+      for (let n = 1; n <= count; n++) store.write(part(key, n), count === 1 ? value : value.slice((n - 1) * longest, n * longest));
+      // What is left of a longer value.
+      if (longest !== Infinity) deleteFrom(key, count + 1);
+    },
+    delete: (key) => (longest === Infinity ? store.delete(key) : deleteFrom(key, 1)),
+  };
 }
 
 function keychain(): Store {
@@ -16,9 +48,9 @@ function keychain(): Store {
     write: (key, value) => new Entry(SERVICE, key).setPassword(value),
     delete: (key) => {
       try {
-        new Entry(SERVICE, key).deletePassword();
+        return new Entry(SERVICE, key).deletePassword();
       } catch {
-        // It was not there.
+        return false;
       }
     },
   };
@@ -26,7 +58,7 @@ function keychain(): Store {
 
 function memory(): Store {
   const values = new Map<string, string>();
-  return { read: async (key) => values.get(key) ?? null, write: (key, value) => void values.set(key, value), delete: (key) => void values.delete(key) };
+  return { read: async (key) => values.get(key) ?? null, write: (key, value) => void values.set(key, value), delete: (key) => values.delete(key) };
 }
 
 /**
@@ -58,4 +90,4 @@ export function secretsIn(open: () => Store) {
 }
 
 /** The system keychain. Tests keep secrets in the process only (WORKSHOP_SECRETS=memory). */
-export const secrets = secretsIn(() => (process.env.WORKSHOP_SECRETS === "memory" ? memory() : keychain()));
+export const secrets = secretsIn(() => (process.env.WORKSHOP_SECRETS === "memory" ? memory() : inParts(keychain(), LONGEST)));

@@ -99,7 +99,9 @@ stack, macOS, and a signed-in client); CI checks and ships what is committed.
    inputs change), and `npm run build` (this validates every scenario's content and chapter IDs). The workflow-canvas
    browser check against the hub's fixture scenario runs only when `apps/hub/` or the n8n snapshot inputs changed, so a
    push that only touches demos skips it.
-2. **Deploy** (`main` only, after a green test): deploys the exact build that was tested with `wrangler deploy`, then
+2. **Extension** (every branch, after the test): the packed extension saves, reads, and deletes tokens in the real
+   system keychain on macOS and Windows, each on Intel and ARM.
+3. **Deploy** (`main` only, after both are green): deploys the exact build that was tested with `wrangler deploy`, then
    checks that the live site and the n8n canvas answer and that the workshop files are the ones that were built. Deploys run one at a time.
 
 Open a PR from a branch, let CI go green, and merge: the merge deploys. One-time setup for the repo owner: create a

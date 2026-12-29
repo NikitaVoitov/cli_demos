@@ -79,11 +79,16 @@ export function startJob(id: string, manifest: WorkshopManifest, kind: JobKind, 
     const missing = missingFields(id, manifest);
     if (missing.length) throw new Error(`Connection details are missing: ${missing.join(", ")}. The visitor enters them in the wizard.`);
   }
+  // Another process may have started one since the first look, so the job is claimed in the same step that checks for it.
+  let claimed = false;
   updateState(id, (s) => {
+    if (s.job) return;
+    claimed = true;
     s.job = { kind: kind === "fresh-names" ? "setup" : kind, pid: process.pid };
     s.begun = true;
     delete s.error;
   });
+  if (!claimed) return Promise.resolve();
   const job = (async () => {
     let error: string | undefined;
     try {

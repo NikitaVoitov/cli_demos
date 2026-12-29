@@ -1,5 +1,5 @@
 /** The runner's version: in the .mcpb manifest, the catalog, and each workshop's minRunner check. */
-export const RUNNER_VERSION = "0.6.0";
+export const RUNNER_VERSION = "0.6.1";
 /** Oldest runner the hub still supports. */
 export const RUNNER_MINIMUM = "0.5.1";
 /** Has the version in its name, so an older download is not opened by mistake. */

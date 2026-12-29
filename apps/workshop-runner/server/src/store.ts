@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { HOME } from "./config.ts";
@@ -55,10 +55,56 @@ function read<T>(file: string, fallback: T): T {
   }
 }
 
+/** Windows refuses to replace or create what another process has open for a moment. */
+const busy = (error: any) => process.platform === "win32" && ["EPERM", "EACCES", "EBUSY"].includes(error.code);
+/** A lock is held for a few milliseconds, so one this old was left by a process that was stopped. */
+const LOCK_STALE = 5_000;
+
+/** Replaces the file in one step. The temporary name is this write's own, because several runner processes write here. */
 function write(file: string, value: unknown) {
   mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(`${file}.tmp`, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
-  renameSync(`${file}.tmp`, file);
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
+    for (const end = Date.now() + 1_000; ; ) {
+      try {
+        return renameSync(temporary, file);
+      } catch (error) {
+        if (!busy(error) || Date.now() > end) throw error;
+      }
+    }
+  } catch (error) {
+    rmSync(temporary, { force: true });
+    throw error;
+  }
+}
+
+/** Runs `work` while no other runner process is in here for the same workshop. `work` can't wait for anything, or take the lock again. */
+function locked<T>(id: string, work: () => T): T {
+  const lock = path.join(HOME, id, "state.lock");
+  mkdirSync(path.dirname(lock), { recursive: true });
+  for (const end = Date.now() + 2 * LOCK_STALE; ; ) {
+    try {
+      // Creating a folder succeeds in one process only.
+      mkdirSync(lock);
+      break;
+    } catch (error: any) {
+      if (error.code !== "EEXIST" && !busy(error)) throw error;
+      if (Date.now() > end) throw new Error(`The workshop's progress can't be saved: ${lock} is in use.`);
+    }
+    const made = statSync(lock, { throwIfNoEntry: false })?.mtimeMs;
+    if (made && Date.now() - made > LOCK_STALE) rmSync(lock, { recursive: true, force: true, maxRetries: 3 });
+  }
+  try {
+    return work();
+  } finally {
+    try {
+      rmdirSync(lock);
+    } catch (error: any) {
+      // The change is saved. A lock that stays is removed once it is old.
+      console.error("state lock:", error.message);
+    }
+  }
 }
 
 const stateFile = (id: string) => path.join(HOME, id, "state.json");
@@ -99,15 +145,18 @@ export const recordAction = (id: string, action: Omit<ActionRecord, "step">) =>
     state.actions = [...(state.actions ?? []).filter((a) => JSON.stringify(a) !== same), record].slice(-MAX_SEARCHES);
   });
 
-/** Reads, changes, and writes in one step, so two chats with the same workshop never overwrite each other. */
+/** Reads, changes, and writes in one step, so two chats with the same workshop never overwrite each other, also from two processes. */
 export function updateState(id: string, change: (state: WorkshopState) => void): WorkshopState {
-  const state = loadState(id);
-  change(state);
-  write(stateFile(id), state);
-  return state;
+  return locked(id, () => {
+    const state = loadState(id);
+    change(state);
+    write(stateFile(id), state);
+    return state;
+  });
 }
 
-export const resetState = (id: string, retired?: number) => write(stateFile(id), { ...EMPTY, retired });
+/** Starts over. The job stays, because the cleanup that resets the workshop is still running. */
+export const resetState = (id: string, retired?: number) => locked(id, () => write(stateFile(id), { ...EMPTY, retired, job: loadState(id).job }));
 
 const connectionFile = (id: string) => path.join(HOME, id, "connection.json");
 const settingsFile = path.join(HOME, "settings.json");

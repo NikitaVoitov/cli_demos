@@ -11,12 +11,16 @@ import { mockSkills } from "./mock-skills.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 export const WORKSHOP = "so-12-fraud-ato-investigation";
-export const ENTRY = path.join(root, "dist/mcpb/server/index.js");
+export const ENTRY = process.env.WORKSHOP_ENTRY || path.join(root, "dist/mcpb/server/index.js");
 
 /** The hub's published files, without starting the hub. */
 export async function mockHub(change = (files) => files) {
   const { buildWorkshops } = await import(path.join(root, "../hub/plugins/workshops.ts"));
-  const files = change(buildWorkshops(path.join(root, "../../scenarios"), root).files);
+  return serve(change(buildWorkshops(path.join(root, "../../scenarios"), root).files));
+}
+
+/** A hub that answers with these files. */
+export async function serve(files) {
   const server = http.createServer((req, res) => {
     const body = files.get(req.url);
     // Like the real hub, unknown paths get the page with status 200.
