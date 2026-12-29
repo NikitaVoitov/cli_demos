@@ -57,6 +57,17 @@
   --terminal-dot-min: #febc2e;
   --terminal-dot-max: #28c840;
 
+  /* Tour callouts: a card in the opposite tone of the captured screens, and the brand gradient around the control */
+  --callout-highlight: linear-gradient(100deg, var(--sds-orange), var(--sds-pink));
+  --callout-dark-bg: var(--surface-elevated);
+  --callout-dark-border: var(--border-strong);
+  --callout-dark-title: var(--text-primary);
+  --callout-dark-text: var(--text-secondary);
+  --callout-light-bg: var(--sds-white);
+  --callout-light-border: color-mix(in oklab, var(--sds-ink-900), var(--sds-white) 82%);
+  --callout-light-title: var(--sds-ink-900);
+  --callout-light-text: color-mix(in oklab, var(--sds-ink-900), var(--sds-white) 24%);
+
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 8px;
