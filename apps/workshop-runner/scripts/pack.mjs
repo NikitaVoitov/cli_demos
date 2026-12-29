@@ -34,7 +34,7 @@ await build({
 cpSync(view, path.join(out, "server/wizard.html"));
 writeFileSync(path.join(out, "package.json"), JSON.stringify({ name: "splunk-workshop-runner", version, type: "module" }));
 
-// The keychain library is native: ship the builds for every platform the manifest lists.
+// The keychain library is native: ship the builds for every platform the manifest lists, on both processor types.
 const keyring = path.join(server, "node_modules/@napi-rs/keyring");
 const keyringVersion = JSON.parse(readFileSync(path.join(keyring, "package.json"), "utf8")).version;
 const modules = path.join(out, "node_modules/@napi-rs");
@@ -42,7 +42,7 @@ mkdirSync(modules, { recursive: true });
 cpSync(keyring, path.join(modules, "keyring"), { recursive: true });
 const cache = path.join(root, "dist/.native");
 mkdirSync(cache, { recursive: true });
-for (const platform of ["darwin-arm64", "darwin-x64", "win32-x64-msvc"]) {
+for (const platform of ["darwin-arm64", "darwin-x64", "win32-x64-msvc", "win32-arm64-msvc"]) {
   const tarball = path.join(cache, `napi-rs-keyring-${platform}-${keyringVersion}.tgz`);
   if (!existsSync(tarball)) execFileSync("npm", ["pack", `@napi-rs/keyring-${platform}@${keyringVersion}`, "--pack-destination", cache, "--silent"]);
   const target = path.join(modules, `keyring-${platform}`);

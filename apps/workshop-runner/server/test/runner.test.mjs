@@ -588,6 +588,30 @@ test("two processes that start setup at once load the data once", async (t) => {
   }
 });
 
+test("a token that is too long for one keychain entry is kept in several", async () => {
+  const { inParts } = await import("../src/secrets.ts");
+  const entries = new Map();
+  const store = inParts({ read: async (k) => entries.get(k) ?? null, write: (k, v) => void entries.set(k, v), delete: (k) => entries.delete(k) }, 4);
+  // Longer, exactly full, and shorter than before; the entries of the longer value don't stay.
+  for (const [value, count] of [["abcdefghij", 3], ["abcdefgh", 2], ["abcd", 1], ["abcdef", 2], ["ab", 1]]) {
+    store.write("t", value);
+    assert.deepEqual([await store.read("t"), entries.size], [value, count]);
+  }
+  store.write("t", "abcdefghij");
+  assert.deepEqual([store.delete("t"), entries.size, await store.read("t"), store.delete("t")], [true, 0, null, false]);
+});
+
+test("the extension has a keychain library for every platform it can be installed on", () => {
+  const dir = path.resolve(import.meta.dirname, "../../dist/mcpb");
+  const { platforms } = JSON.parse(readFileSync(path.join(dir, "manifest.json"), "utf8")).compatibility;
+  for (const platform of platforms) {
+    for (const processor of ["x64", "arm64"]) {
+      const name = `${platform}-${processor}${platform === "win32" ? "-msvc" : ""}`;
+      assert.ok(existsSync(path.join(dir, `node_modules/@napi-rs/keyring-${name}/keyring.${name}.node`)), name);
+    }
+  }
+});
+
 test("an install opens the demo site once per version, and only when it can be reached", async (t) => {
   const { chmodSync, mkdtempSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
