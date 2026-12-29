@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # to find the last successful run on main
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -21,6 +22,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      extension: ${{ steps.changes.outputs.extension }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -101,22 +104,28 @@ jobs:
         working-directory: ${{ env.HUB }}
         run: npm run build
 
-      # The pane check tests the hub's own fixture, not demo content, so it only runs when the hub or the n8n
-      # canvas changed. A branch is compared with main, and main with the previous push; if that can't be
-      # worked out, the check runs.
-      - name: Detect hub changes
+      # What changed decides which slow checks run: the pane check (it tests the hub's own fixture, not demo content)
+      # and the extension on every platform. A branch is compared with main. Main is compared with its last successful
+      # run, not the previous push, so a change whose checks failed or were cancelled is still checked next time. If
+      # that can't be worked out, or the run was started by hand, everything runs.
+      - name: Detect changes
         id: changes
         env:
-          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$GITHUB_REF" = refs/heads/main ]; then base="$BEFORE"; else base=$(git merge-base origin/main HEAD || true); fi
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-            echo "hub=true" >> "$GITHUB_OUTPUT"
-          elif [ -n "$(git diff --name-only "$base" HEAD -- apps/hub recorder/n8n-preview.yaml recorder/n8n-preview scripts/n8n_preview_snapshot.py .github/workflows/ci.yml)" ]; then
-            echo "hub=true" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            base=$(gh run list --workflow ci.yml --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // empty' || true)
           else
-            echo "hub=false" >> "$GITHUB_OUTPUT"
+            base=$(git merge-base origin/main HEAD || true)
           fi
+          changed() {
+            [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null \
+              || [ -n "$(git diff --name-only "$base" HEAD -- "$@")" ]
+          }
+          if changed .github/workflows/ci.yml apps/hub recorder/n8n-preview.yaml recorder/n8n-preview scripts/n8n_preview_snapshot.py; then hub=true; else hub=false; fi
+          if changed "$RUNNER"; then extension=true; else extension=false; fi
+          echo "compared with ${base:-nothing}: hub=$hub extension=$extension"
+          printf 'hub=%s\nextension=%s\n' "$hub" "$extension" >> "$GITHUB_OUTPUT"
 
       - name: Check the workflow canvas pane
         if: steps.changes.outputs.hub == 'true'
@@ -136,9 +145,12 @@ jobs:
           if-no-files-found: error
 
   # The packed extension on every platform it ships for, with the real system keychain. Claude Desktop runs it with the
-  # processor type of its own build, so each one needs its own keychain library.
+  # processor type of its own build, so each one needs its own keychain library. The package is built only from
+  # apps/workshop-runner, so other changes skip this; the test job still packs it and tests it on Linux. After editing
+  # this job, start the workflow by hand to try it.
   extension:
     needs: test
+    if: needs.test.outputs.extension == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -172,7 +184,10 @@ jobs:
 
   deploy:
     needs: [test, extension]
-    if: github.ref == 'refs/heads/main'
+    # A skipped extension job is fine; a failed or cancelled one still stops the deploy.
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && needs.test.result == 'success'
+      && (needs.extension.result == 'success' || needs.extension.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
