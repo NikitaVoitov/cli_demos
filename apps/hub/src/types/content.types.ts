@@ -13,7 +13,8 @@ export interface Scenario {
   source: 'captured' | 'metadata'
   change: ChangeKind
   stack: string
-  client: { name: string; label: string; version?: string }
+  /** The recorded agent client. An avatar-led tour has none. */
+  client?: { name: string; label: string; version?: string }
   /** `title` overrides the terminal pane's header, which defaults to "zsh — <client>". */
   terminal?: { cols: number; rows: number; title?: string }
   capture?: {
@@ -75,6 +76,29 @@ export interface Scenario {
    */
   notebookPane?: { notebook: string; cast: string; cols?: number }
   narration?: Narration
+  /**
+   * An avatar-led tour, which has no cast: a presenter video lip-synced to `narration.audio` is the clock, and it moves
+   * the `navattic` flow beside it.
+   */
+  avatar?: { src: string; poster: string; duration: number }
+  /**
+   * A published Navattic flow of capture-only steps. `at` is a chapter ID or seconds. `click` is the control the guide
+   * clicks on the screen before this one, as fractions of `viewport` (the size the screens were captured at).
+   * Each step needs a still at artifacts/screen-<id>.png, shown until Navattic loads and if it can't.
+   */
+  navattic?: {
+    url: string
+    flow: string
+    viewport: { width: number; height: number }
+    steps: { id: string; at: string | number; click?: ClickTarget }[]
+  }
+}
+
+export interface ClickTarget {
+  x: number
+  y: number
+  w: number
+  h: number
 }
 
 /** Spoken lines on the cast clock; `pipeline/narrate.py` turns them into `audio` and `captions`. */
@@ -120,14 +144,16 @@ export interface Content {
   }
   /** Copy for the n8n canvas pane: its header, the canvas's accessible description, and callouts by ID. */
   workflow?: { title?: string; object?: string; alt: string; callouts?: Record<string, string> }
+  /** Header of an avatar tour's Navattic pane, and the name of each screen by step ID. */
+  navattic?: { title: string; steps: Record<string, string> }
   /** Labels for the architecture diagram; the browser boxes appear only for demos with a browser pane. */
   /** `agent` names the recorded client in the flow diagrams that take it (default Cursor CLI). */
-  flow?: { mcp?: string; agent?: string; kind?: 'sdk' | 'jira' | 'cdtsm' | 'notebook' | 'phishing' | 'saia' | 'dac' | 'fraud' }
+  flow?: { mcp?: string; agent?: string; kind?: 'sdk' | 'jira' | 'cdtsm' | 'notebook' | 'phishing' | 'saia' | 'dac' | 'fraud' | 'mcp-setup' }
   display: { hidden: boolean; featured: boolean; order: number }
 }
 
 export type TranscriptEntry =
-  | { kind: 'user' | 'agent'; t: number; text: string }
+  | { kind: 'user' | 'agent' | 'guide'; t: number; text: string }
   | { kind: 'shell'; t: number; command: string; result?: string; blocked?: boolean; by?: 'user' }
   | { kind: 'mcp'; t: number; tool: string; args?: Record<string, unknown>; result?: string }
   | { kind: 'browser'; t: number; command: string; result?: string }
@@ -199,6 +225,26 @@ export interface NotebookPane {
   frames: NotebookFrame[]
 }
 
+/** One screen of an avatar tour's Navattic flow, on the video's clock. */
+export interface TourStep {
+  id: string
+  from: number
+  label: string
+  stillUrl: string
+  click?: ClickTarget
+}
+
+export interface AvatarTour {
+  videoUrl: string
+  posterUrl: string
+  duration: number
+  /** The Navattic flow, opened at its first step. */
+  flowUrl: string
+  viewport: { width: number; height: number }
+  title: string
+  steps: TourStep[]
+}
+
 export interface Chapter extends ScenarioChapter {
   label: string
 }
@@ -231,6 +277,7 @@ export interface DemoEntry {
   /** `artifacts.files` as text, by file name in artifacts/ (the transcript entry's `src`). */
   files?: Record<string, string>
   notebookPane?: NotebookPane
+  tour?: AvatarTour
   transcript?: Transcript
   howItWorksHtml?: string
   /** `sequence.mmd` beside scenario.yaml: a Mermaid sequence diagram of the agentic workflow, end to end. */

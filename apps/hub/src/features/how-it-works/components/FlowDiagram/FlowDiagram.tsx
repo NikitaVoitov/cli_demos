@@ -117,6 +117,40 @@ export function FlowDiagram({
   )
 }
 
+/** Setting up the Splunk MCP Server: an admin configures it in Splunk Web, then an agent reaches Splunk through it. */
+export function McpSetupFlowDiagram() {
+  return (
+    <svg viewBox="0 0 900 214" className="h-auto w-full font-sans" role="img" aria-labelledby="mcp-setup-title mcp-setup-desc">
+      <title id="mcp-setup-title">How an agent reaches Splunk through the MCP Server</title>
+      <desc id="mcp-setup-desc">
+        In Splunk Web, an admin chooses the tools and creates a token for one user. The AI agent sends its requests with
+        that token to the Splunk MCP Server, which runs only the active tools in Splunk, with that user's access.
+      </desc>
+      <defs>
+        <marker id="mcp-setup-arrow" viewBox="0 0 8 8" refX={7} refY={4} markerWidth={7} markerHeight={7} orient="auto">
+          <path d="M0 0L8 4L0 8z" fill="var(--text-muted)" />
+        </marker>
+      </defs>
+      <Box x={2} y={18} w={196} h={64} title="Admin" sub="sets it up in Splunk Web" stroke="var(--border-strong)" />
+      <Box x={2} y={128} w={196} h={68} title="AI agent" sub="any MCP client" stroke="var(--text-primary)" />
+      <Box x={340} y={128} w={240} h={68} title="Splunk MCP Server" sub="active tools, time and row limits" stroke="var(--action-primary)" />
+      <Box x={700} y={128} w={198} h={68} title="Splunk" sub="indexes and searches" stroke="var(--border-strong)" />
+      <g stroke="var(--text-muted)" strokeWidth={1.3} fill="none" markerEnd="url(#mcp-setup-arrow)">
+        <path d="M198 50H460V126" />
+        <path d="M100 82V126" />
+        <path d="M198 162H338" />
+        <path d="M580 162H698" />
+      </g>
+      <Label x={330} y={42}>chooses tools</Label>
+      <text x={110} y={109} fontSize={11} fill="var(--text-muted)">
+        address and token
+      </text>
+      <Label x={268} y={154}>MCP + token</Label>
+      <Label x={639} y={154}>user's access</Label>
+    </svg>
+  )
+}
+
 export function SaiaFlowDiagram() {
   return (
     <svg viewBox="0 0 900 234" className="h-auto w-full font-sans" role="img" aria-labelledby="saia-flow-title saia-flow-desc">

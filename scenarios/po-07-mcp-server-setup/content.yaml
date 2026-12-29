@@ -1,0 +1,28 @@
+# What visitors read. Editable without new audio or a new video.
+title: Connect an agent to the Splunk MCP Server
+summary: >
+  A guided tour of the Splunk MCP Server app in Splunk Web: choose the tools an agent can use, find the
+  server's address, create an encrypted token, and copy the client configuration.
+taxonomy:
+  personas: [Admin, Governance Approver]
+  category: Platform Operations & Governance
+  technologies: []
+  splunk: [Splunk MCP, Splunk Cloud]
+chapters:
+  running: Meet the server
+  tools: Choose tools
+  server: Find the address
+  token: Create a token
+  connect: Connect the agent
+navattic:
+  title: Splunk Web
+  steps:
+    server-running: Splunk MCP Server
+    tools: Tools
+    server-url: Server
+    tokens: Encrypted Tokens
+    token-dialog: Create encrypted token
+    token-created: Encrypted token created
+    client-setup: MCP client setup
+flow: { kind: mcp-setup }
+display: { hidden: false, featured: false, order: 35 }

@@ -489,6 +489,17 @@ The sanitizer also learned two things from Sonnet takes: Claude Code truncates l
 The spike scenario lives outside `scenarios/` (git-ignored, under `.captures/spikes/`), so the hub never loads it. Details and what is
 still open (header text on screen): `.agents/skills/demo-author/SKILL.md`, "Recording with Claude Code".
 
+### 0.14 Avatar-led Navattic tours
+
+A demo about Splunk Web needs no terminal. An AI presenter on the left (27% of the stage) speaks the narration, and a published Navattic flow on the right follows along. `scenarios/po-07-mcp-server-setup` is the example.
+
+- **Clock.** The presenter's video replaces the cast as the clock and controller (`useAvatarPlayer`), so chapters, captions, and seeking work as in other demos. HeyGen lip-syncs the video to `narration.audio`, so the narration's times hold. A changed line needs new audio and then a new video.
+- **Flow.** Steps are capture-only: no callouts and no beacons. A click trigger on each target lets a visitor click through. `navattic.steps` in `scenario.yaml` gives each screen's time and the control the guide clicks to reach it; the hub draws the cursor and highlight.
+- **Driving it.** Navattic's documented SDK only listens. `useNavatticFlow` moves the flow with `navattic:preview-keydown`, which its player accepts but Navattic doesn't document, and trusts the `VIEW_STEP` events it sends back. Navattic can change this without notice.
+- **Fallback.** `artifacts/screen-<step>.png` shows until the flow loads, and for the whole tour if Navattic is down, unpublished, or stops answering. The guide, captions, cursor, and chapters keep working; only **Take control** goes away.
+- **Take control.** The tour pauses and the visitor clicks through the real flow. Playing or seeking returns the flow to the guide's screen.
+- **Privacy.** Navattic also publishes the URL each screen was captured from, so rewriting the page isn't enough to hide a stack's hostname. Navattic records visitor events in the workspace that owns the flow.
+
 ## 1. Target design at a glance
 
 | Area | Design |
@@ -884,7 +895,7 @@ Splunk Web login happens in a fixture step with a local demo account. The saved 
 
 **Other apps.** Desktop GUIs that aren't in a browser, such as the Cursor IDE itself, would need macOS screen recording. That is out of scope for the prototype, where Cursor appears as the Cursor CLI.
 
-**Navattic.** Navattic flows aren't time-based, so they don't join the synced story. They serve two purposes:
+**Navattic.** Avatar-led tours drive a Navattic flow in sync ([§0.14](#014-avatar-led-navattic-tours)). Beside a terminal recording, Navattic flows stay out of the synced story and serve two purposes:
 1. **Explore in Splunk Web.** An iframe tab on the stage with an interactive click-through of the end state, for example the new dashboard, or the disabled search in Settings. A person captures it once with the Navattic extension, and the agent keeps step text and order current through the Navattic MCP server (Demo Building and Demo Publishing scopes).
 2. **Distribution.** A Navattic flow per demo for marketing channels, built from the VHS renders plus the Splunk Web captures. Whether MCP media swaps accept an uploaded file or URL needs confirming. Otherwise media upload stays a manual step.
 

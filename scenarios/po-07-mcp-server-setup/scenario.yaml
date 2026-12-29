@@ -1,0 +1,48 @@
+# An avatar-led tour: a HeyGen presenter speaks the narration while the hub moves a published Navattic flow.
+# There is no terminal recording, so the avatar video is the clock (docs/demo_pipeline_architecture.md §0.14).
+id: po-07-mcp-server-setup
+useCase: PO-07
+source: captured
+change: Gated write
+stack: mdl
+capture: { status: captured, month: 2026-12 }
+
+# HeyGen lip-syncs `src` to narration.audio, so a changed line needs new audio and then a new video.
+avatar: { src: artifacts/avatar.mp4, poster: artifacts/avatar-poster.png, duration: 62.6 }
+
+chapters:
+  - { id: running, t: 0 }
+  - { id: tools, t: 10.2 }
+  - { id: server, t: 19.5 }
+  - { id: token, t: 27.2 }
+  - { id: connect, t: 47.8 }
+
+# Each step is one screen of the flow, in order. `click` is what the guide clicks on the screen before it, as
+# fractions of the captured viewport.
+navattic:
+  url: https://cisco-full-stack-observability.navattic.com/7ti0iq5
+  flow: cmy8he968000j02mi7mm4guu8
+  viewport: { width: 1280, height: 800 }
+  steps:
+    - { id: server-running, at: running }
+    - { id: tools, at: tools, click: { x: 0.2262, y: 0.2929, w: 0.0286, h: 0.04 } }
+    - { id: server-url, at: server, click: { x: 0.3533, y: 0.2929, w: 0.0356, h: 0.04 } }
+    - { id: tokens, at: token, click: { x: 0.1109, y: 0.2929, w: 0.0965, h: 0.04 } }
+    - { id: token-dialog, at: 33.1, click: { x: 0.9011, y: 0.4466, w: 0.0802, h: 0.04 } }
+    - { id: token-created, at: 41, click: { x: 0.6062, y: 0.7575, w: 0.0625, h: 0.04 } }
+    - { id: client-setup, at: connect, click: { x: 0.3312, y: 0.4713, w: 0.3375, h: 0.0462 } }
+
+narration:
+  audio: artifacts/narration.mp3
+  captions: artifacts/narration.vtt
+  voice: { settings: { stability: 0.3 } }   # livelier than the house 0.5: a face on camera needs more energy
+  lines:
+    - { id: hello, chapter: running, offset: 0.3, text: "Hi there, and welcome!", say: "[cheerful, smiling] Hi there, and welcome!" }
+    - { id: intro, chapter: running, offset: 2.5, text: "Want your AI agent to work with your Splunk data? Let's connect it! The Splunk MCP Server is already running here.", say: "[curious] Want your AI agent to work with your Splunk data? [excited] Let's connect it! [warmly] The Splunk MCP Server is already running here." }
+    - { id: tools, chapter: tools, offset: 0.5, text: "First up, Tools. You decide what your agent can do: list indexes, run searches, and more. You're in charge!", say: "[enthusiastic] First up, Tools. You decide what your agent can do: list indexes, run searches, and more. [playfully] You're in charge!" }
+    - { id: server, chapter: server, offset: 0.5, text: "Next, the Server tab. Here's the address your agent will call, plus limits on time and rows.", say: "[warmly] Next, the Server tab. Here's the address your agent will call, plus limits on time and rows." }
+    - { id: token, chapter: token, offset: 0.5, text: "Now, the important part. Your agent needs a key, so let's make one!", say: "[conspiratorially] Now, the important part. [excited] Your agent needs a key, so let's make one!" }
+    - { id: dialog, t: 33.5, text: "It belongs to one user, so the agent gets only that user's access. And it expires on its own!", say: "[reassuring] It belongs to one user, so the agent gets only that user's access. [pleased] And it expires on its own!" }
+    - { id: created, t: 41.5, text: "And here it is! But careful, you'll see it only once, so store it safely.", say: "[excited] And here it is! [serious] But careful, you'll see it only once, so store it safely." }
+    - { id: connect, chapter: connect, offset: 0.5, text: "And look, the setup is already written for you! Paste it into your agent, restart, and you're ready to go.", say: "[delighted] And look, the setup is already written for you! [warmly] Paste it into your agent, restart, and you're ready to go." }
+    - { id: outro, t: 55.9, text: "Now your agent works with live Splunk data, and you stay in control. Happy Splunking!", say: "[joyful] Now your agent works with live Splunk data, and you stay in control. [excited, smiling] Happy Splunking!" }

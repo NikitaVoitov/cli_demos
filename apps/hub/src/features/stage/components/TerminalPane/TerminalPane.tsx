@@ -79,7 +79,7 @@ export function TerminalPane({ entry, focused }: { entry: DemoEntry; focused: bo
       <div
         ref={containerRef}
         role="region"
-        aria-label={`Terminal recording of ${entry.scenario.client.label}. The Transcript tab has the same session as text.`}
+        aria-label={`Terminal recording of ${entry.scenario.client?.label ?? 'the session'}. The Transcript tab has the same session as text.`}
         // A full-width pane follows the recording's shape (a monospace cell is about 0.6 x 1.33 em, plus the
         // control bar), so the whole screen and the controls stay inside the frame.
         className={cn('w-full', wide && (entry.split ? 'h-[386px]' : 'max-h-[640px]'))}
