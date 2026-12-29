@@ -84,7 +84,8 @@ export interface Scenario {
   /**
    * A published Navattic flow of capture-only steps. `at` is a chapter ID or seconds. `click` is the control the guide
    * clicks on the screen before this one, as fractions of `viewport` (the size the screens were captured at).
-   * Each step needs a still at artifacts/screen-<id>.png, shown until Navattic loads and if it can't.
+   * Each step needs a still at artifacts/screen-<id>.webp, twice the viewport's size: phones show the stills, and
+   * larger screens do until Navattic loads or if it can't.
    */
   navattic?: {
     url: string

@@ -1,8 +1,9 @@
-/* The gradient outline: a filled box with its middle masked out, so the control under it stays clear. */
+/* The gradient outline: a filled box with its middle masked out, so the control under it stays clear. Inside a zoomed
+   screen, `--zoom` keeps its line the same thickness. */
 .tour-highlight {
   position: absolute;
-  border-radius: var(--radius-lg);
-  padding: 2px;
+  border-radius: calc(var(--radius-lg) / var(--zoom, 1));
+  padding: calc(2px / var(--zoom, 1));
   background: var(--callout-highlight);
   mask:
     linear-gradient(#000 0 0) content-box exclude,
@@ -10,10 +11,10 @@
 }
 .tour-highlight-glow {
   position: absolute;
-  border-radius: var(--radius-lg);
+  border-radius: calc(var(--radius-lg) / var(--zoom, 1));
   box-shadow:
-    0 0 0 4px color-mix(in oklab, var(--action-primary), transparent 86%),
-    0 6px 26px color-mix(in oklab, var(--action-primary), transparent 78%);
+    0 0 0 calc(4px / var(--zoom, 1)) color-mix(in oklab, var(--action-primary), transparent 86%),
+    0 calc(6px / var(--zoom, 1)) calc(26px / var(--zoom, 1)) color-mix(in oklab, var(--action-primary), transparent 78%);
 }
 
 .tour-callout {

@@ -10,7 +10,7 @@ import { useTourCaption } from '../../hooks/useTourCaption'
 import { CaptionsToggle } from '../NarrationCaption/NarrationCaption'
 import { HeaderButton, PaneFrame } from '../TerminalPane/TerminalPane'
 
-const control = 'grid size-7 shrink-0 place-items-center rounded-sm hover:bg-white/15 disabled:opacity-50'
+const control = 'grid size-7 max-[700px]:size-10 shrink-0 place-items-center rounded-sm hover:bg-white/15 disabled:opacity-50'
 
 /** The AI presenter, with the tour's captions and transport controls. */
 export function AvatarPane({ entry, tour }: { entry: DemoEntry; tour: AvatarTour }) {
@@ -44,7 +44,7 @@ export function AvatarPane({ entry, tour }: { entry: DemoEntry; tour: AvatarTour
         <div
           className={cn(
             'relative overflow-hidden bg-background',
-            fullscreen ? 'min-h-0 flex-1' : 'aspect-[4/3] min-[1100px]:aspect-auto min-[1100px]:min-h-0 min-[1100px]:flex-1',
+            fullscreen ? 'min-h-0 flex-1' : 'aspect-[4/3] max-[700px]:aspect-[16/10] min-[1100px]:aspect-auto min-[1100px]:min-h-0 min-[1100px]:flex-1 phone-landscape:aspect-auto phone-landscape:flex-1',
           )}
         >
           <video
@@ -54,7 +54,7 @@ export function AvatarPane({ entry, tour }: { entry: DemoEntry; tour: AvatarTour
             aria-label="The guide explaining the tour. The Transcript tab has the same words as text."
             className={cn(
               'absolute inset-0 size-full',
-              fullscreen ? 'object-contain' : 'object-cover object-[50%_38%] min-[1100px]:object-center',
+              fullscreen ? 'object-contain' : 'object-cover object-[50%_36%] min-[1100px]:object-center',
             )}
           />
           <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-52 bg-linear-to-t from-black/85 to-transparent" />

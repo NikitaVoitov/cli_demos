@@ -65,25 +65,23 @@ export function CalloutCard({ copy, tone, children, className, style, arrow }: C
   )
 }
 
-/** A gradient outline around a control, and a card beside it. `card` is false where there is no room for one. */
-export function TourCallout({ box, pane, card = true, copy, tone, children }: CardProps & { box: ClickTarget; pane: Size; card?: boolean }) {
+/** A gradient outline around a control, and a card beside it. */
+export function TourCallout({ box, pane, copy, tone, children }: CardProps & { box: ClickTarget; pane: Size }) {
   const o = outline(box, pane)
   const at = place(box, pane)
   return (
     <div className="tour-callout-in pointer-events-none absolute inset-0">
       <span aria-hidden className="tour-highlight-glow" style={o} />
       <span aria-hidden className="tour-highlight" style={o} />
-      {card && (
-        <CalloutCard
-          copy={copy}
-          tone={tone}
-          className="pointer-events-auto absolute shadow-xl"
-          style={{ left: at.left, top: at.top, width: CARD_WIDTH }}
-          arrow={<span aria-hidden className="tour-callout-arrow" style={ARROW[at.side](at.arrow)} />}
-        >
-          {children}
-        </CalloutCard>
-      )}
+      <CalloutCard
+        copy={copy}
+        tone={tone}
+        className="pointer-events-auto absolute shadow-xl"
+        style={{ left: at.left, top: at.top, width: CARD_WIDTH }}
+        arrow={<span aria-hidden className="tour-callout-arrow" style={ARROW[at.side](at.arrow)} />}
+      >
+        {children}
+      </CalloutCard>
     </div>
   )
 }

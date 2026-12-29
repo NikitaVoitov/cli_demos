@@ -73,6 +73,9 @@
   --radius-lg: 8px;
 }
 
+/* A phone on its side: too short to stack two panes. */
+@custom-variant phone-landscape (@media (max-height: 500px) and (pointer: coarse) and (orientation: landscape));
+
 @theme inline {
   --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'SF Mono', ui-monospace, Menlo, Monaco, Consolas, monospace;

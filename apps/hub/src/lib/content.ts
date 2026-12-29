@@ -24,7 +24,7 @@ const rawJson = import.meta.glob<string>('@scenarios/*/artifacts/*.{json,py,ipyn
   query: '?raw',
   import: 'default',
 })
-const assetUrls = import.meta.glob<string>('@scenarios/*/artifacts/*.{cast,png,mp3,mp4}', { eager: true, query: '?url', import: 'default' })
+const assetUrls = import.meta.glob<string>('@scenarios/*/artifacts/*.{cast,png,webp,mp3,mp4}', { eager: true, query: '?url', import: 'default' })
 const rawText = import.meta.glob<string>('@scenarios/*/artifacts/*.{yml,yaml,conf,md,spl,txt}', {
   eager: true,
   query: '?raw',
@@ -158,7 +158,7 @@ function resolveTour(scenario: Scenario, content: Content, chapters: Chapter[], 
       id,
       from,
       label: text.label,
-      stillUrl: file(`artifacts/screen-${id}.png`),
+      stillUrl: file(`artifacts/screen-${id}.webp`),
       click,
       callout: callout && { ...text.callout!, from: callout.at, until: Math.min(callout.until ?? Infinity, leaves), box: callout.box },
       action: text.action,

@@ -225,7 +225,7 @@ For a demo of Splunk Web with no terminal, copy `scenarios/po-07-mcp-server-setu
 2. Add one callout per screen at most: `callout` in `scenario.yaml` (the control's box, and when the guide mentions it) and its words in `content.yaml`. Add to what she says, don't repeat it. Every screen also needs an `action`: what to click next. Scroll each screen, and set `scrolls: true` where the next button moves.
 3. Write `narration.lines` and run `python -m pipeline.narrate`. An optional `say` gives the voice delivery tags (`[excited] Here it is!`); captions show `text`.
 4. Give HeyGen `narration.mp3` as the audio, never a script, so the timing holds. Compress the result to 720x1280 as `artifacts/avatar.mp4`, and save a frame as `artifacts/avatar-poster.png`.
-5. Save one still per step from the published flow as `artifacts/screen-<step>.png`.
+5. Save one still per step from the published flow at twice the viewport's size, as `artifacts/screen-<step>.webp` (`cwebp -q 82`). Phones show these instead of the flow.
 6. Before publishing the flow, search what Navattic serves for the hostname, usernames, and tokens, including each capture's `originalUrl`.
 7. Test in a real browser window at the display's own pixel ratio. Headless Chrome at 2x crops the scaled iframe, and forcing 1x on a Retina display makes clicks miss.
 

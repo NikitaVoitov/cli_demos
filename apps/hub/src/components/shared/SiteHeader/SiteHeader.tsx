@@ -14,8 +14,8 @@ export function SiteHeader() {
       >
         Skip to main content
       </a>
-      <span aria-hidden className="h-6 w-px bg-border" />
-      <span className="min-w-0 text-[13px] leading-tight text-muted-foreground sm:text-body-sm">
+      <span aria-hidden className="h-6 w-px bg-border max-sm:hidden" />
+      <span className="min-w-0 text-body-sm text-muted-foreground max-sm:hidden">
         {APP_CONFIG.productName}
       </span>
       <span className="flex-1" />
